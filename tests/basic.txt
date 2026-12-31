@@ -115,7 +115,7 @@ reboot
 wait 600
 where
 wait 100
-said h1. COZY. TINE
+said h1. LISSA. LISSA
 reboot
 wait 600
 where
