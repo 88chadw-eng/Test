@@ -1,9 +1,10 @@
-/* LAVA's ninth algorithm, HOOVER, and what it took: an instrument may have nine algorithms, so a part
+/* Ninth algorithms on LAVA (HOOVER) and URCHIN (LISSA): an instrument may have nine algorithms, so a part
  * (an instrument and its algorithm, what a recorded note remembers) is counted, not packed in bits, the
  * state is version 9 and a loop saved is version 2. Run by tests/run_tests.sh: the core alone.
  *
- *   ALGORITHM     LAVA turns through nine, every other instrument through eight
+ *   ALGORITHM     LAVA and URCHIN turn through nine, every other instrument through eight
  *   HOOVER        sounds, about as loud as LAVA's other algorithms
+ *   LISSA         URCHIN exposes its ninth algorithm and renders sound
  *   version 8     a 0.2.2 state loads: its knobs, its steps' and layers' parts read the old way
  *   slots         a version 9 state saved with fewer instruments: the ones after come up as new
  *   loop v1       a 0.2.2 loop loads, its notes' parts read the old way
@@ -72,8 +73,14 @@ int main(void)
     h1_init(44100);
     CHECK(NALGOS(LAVA) == 9 && !strcmp(insts[LAVA]->algo[8], "HOOVER"), "LAVA has nine algorithms, the ninth HOOVER");
     for (i = 0; i < NINST; i++)
-        if (i != LAVA)
+        if (i != LAVA && i != 2) /* URCHIN is instrument 2 */
             CHECK(NALGOS(i) == 8, "every other instrument has eight");
+    CHECK(NALGOS(2) == 9 && !strcmp(insts[2]->algo[8], "LISSA"), "URCHIN has nine algorithms, the ninth LISSA");
+    to(2, 7);
+    h1_encoder(H1_ENC_ALGO, 1);
+    CHECK(h1_algorithm() == 8, "on URCHIN ALGORITHM turns from CHAOS to LISSA");
+    h1_encoder(H1_ENC_ALGO, 1);
+    CHECK(h1_algorithm() == 0, "on URCHIN it turns from LISSA round to KEYS");
     to(LAVA, 7);
     h1_encoder(H1_ENC_ALGO, 1);
     CHECK(h1_algorithm() == 8, "on LAVA ALGORITHM turns on from QUAKE to HOOVER");
