@@ -222,10 +222,24 @@ int main(void)
 
     /* ---- version 9 migration: move the former URCHIN/LISSA algorithm to instrument 16 ---- */
     h1_init(44100);
-    to(7, 8);
-    memcpy(&v9, h1_state(&size), sizeof v9);
+    {
+        const H1State *now = (const H1State *)h1_state(&size);
+        memset(&v9, 0, sizeof v9);
+        memcpy(&v9, now, offsetof(H1State, ip));
+        memcpy(v9.ip, now->ip, sizeof v9.ip);
+        memcpy(v9.ink, now->ink, sizeof v9.ink);
+        v9.ninst = 16;
+        memcpy(v9.rsv, now->rsv, sizeof v9.rsv);
+        memcpy(v9.steps, now->steps, sizeof v9.steps);
+        memcpy(v9.step_part, now->step_part, sizeof v9.step_part);
+        memcpy(v9.knob, now->knob, sizeof v9.knob);
+        memcpy(v9.step_vel, now->step_vel, sizeof v9.step_vel);
+        memcpy(v9.step_lay, now->step_lay, sizeof v9.step_lay);
+        memcpy(v9.layer, now->layer, sizeof v9.layer);
+    }
     v9.version = 9;
-    v9.ninst = 16;
+    v9.inst = 7;
+    v9.ip[7].algo = 8;
     v9.knob[7][8][0] = 73;
     v9.knob[7][8][1] = 61;
     v9.step_part[3][0] = PART(7, 8);
