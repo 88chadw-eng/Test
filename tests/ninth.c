@@ -73,10 +73,10 @@ int main(void)
     h1_init(44100);
     CHECK(NALGOS(LAVA) == 9 && !strcmp(insts[LAVA]->algo[8], "HOOVER"), "LAVA has nine algorithms, the ninth HOOVER");
     for (i = 0; i < NINST; i++)
-        if (i != LAVA && i != 2) /* URCHIN is instrument 2 */
+        if (i != LAVA && i != 7) /* URCHIN is instrument 7 */
             CHECK(NALGOS(i) == 8, "every other instrument has eight");
-    CHECK(NALGOS(2) == 9 && !strcmp(insts[2]->algo[8], "LISSA"), "URCHIN has nine algorithms, the ninth LISSA");
-    to(2, 7);
+    CHECK(NALGOS(7) == 9 && !strcmp(insts[7]->algo[8], "LISSA"), "URCHIN has nine algorithms, the ninth LISSA");
+    to(7, 7);
     h1_encoder(H1_ENC_ALGO, 1);
     CHECK(h1_algorithm() == 8, "on URCHIN ALGORITHM turns from CHAOS to LISSA");
     h1_encoder(H1_ENC_ALGO, 1);
