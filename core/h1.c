@@ -35,6 +35,7 @@ static void defaults(void)
     st.seq[4] = 1;                               /* steps of 1/16 */
     st.seq[6] = 1;                               /* LAYERS: record, change instrument, record over it */
     st.ninst = NINST;
+    st.inst = 16;                              /* LISSA is the first instrument on a fresh install */
     for (i = 0; i < NINST; i++)
         inst_default(i);
 }
@@ -112,7 +113,23 @@ typedef char v4_is_664_bytes[H1_VERSION_4_SIZE == 664u ? 1 : -1];   /* what the 
 typedef char v5_is_920_bytes[H1_VERSION_5_SIZE == 920u ? 1 : -1];   /* must not move with the layout */
 typedef char v6_is_1880_bytes[H1_VERSION_6_SIZE == 1880u ? 1 : -1];
 typedef char v8_is_3160_bytes[H1_VERSION_8_SIZE == 3160u ? 1 : -1];
-typedef char v9_is_3344_bytes[sizeof(H1State) == 3344u ? 1 : -1];
+typedef struct H1V9 {
+    uint32_t magic;
+    uint8_t version, inst;
+    int8_t octave;
+    uint8_t hud, keys[4], glo[4], seq[8];
+    InstParams ip[16];
+    uint8_t ink[16][3];
+    uint8_t ninst;
+    uint8_t rsv[4];
+    uint8_t steps[NSTEP][NSNOTE];
+    uint8_t step_part[NSTEP][NSNOTE];
+    uint8_t knob[16][NALGO][4];
+    uint8_t step_vel[NSTEP][NSNOTE];
+    uint8_t step_lay[NSTEP][NSNOTE];
+    Layer layer[NLAYER];
+} H1V9;
+typedef char v9_is_3344_bytes[sizeof(H1V9) == 3344u ? 1 : -1];
 typedef char old_head_is_the_same[offsetof(H1Old, ip) == offsetof(H1State, ip) ? 1 : -1];
 typedef char the_slots_hold_the_instruments[NINST <= NSLOT && NSLOT * NALGO < 255 ? 1 : -1];
 typedef char meta_holds_the_layers[H1_META_N == 6 + 3 * NLAYER ? 1 : -1];
@@ -173,7 +190,7 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
     int i, j, pg, a, had;
     if (!blob)
         return -1;
-    was = size == sizeof st ? H1_VERSION : size == H1_VERSION_8_SIZE ? 8u : size == H1_VERSION_6_SIZE ? 6u
+    was = size == sizeof st ? H1_VERSION : size == sizeof(H1V9) ? 9u : size == H1_VERSION_8_SIZE ? 8u : size == H1_VERSION_6_SIZE ? 6u
         : size == H1_VERSION_5_SIZE ? 5u : size == H1_VERSION_4_SIZE ? 4u : 0u;
     if (!was)
         return -1;
@@ -184,6 +201,32 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
     if (was == H1_VERSION) {
         bytes(d, b, (uint32_t)sizeof st);
         had = st.ninst < NINST ? st.ninst : NINST;
+    } else if (was == 9u) {
+        const H1V9 *old = (const H1V9 *)b;
+        for (n = 0; n < sizeof st; n++) d[n] = 0;
+        bytes(d, b, (uint32_t)offsetof(H1V9, ip));
+        bytes(st.ip, (const uint8_t *)old->ip, sizeof old->ip);
+        bytes(st.ink, (const uint8_t *)old->ink, sizeof old->ink);
+        st.ninst = old->ninst;
+        bytes(st.rsv, old->rsv, sizeof old->rsv);
+        bytes(st.steps, (const uint8_t *)old->steps, sizeof old->steps);
+        bytes(st.step_part, (const uint8_t *)old->step_part, sizeof old->step_part);
+        bytes(st.knob, (const uint8_t *)old->knob, sizeof old->knob);
+        bytes(st.step_vel, old->step_vel, sizeof old->step_vel);
+        bytes(st.step_lay, old->step_lay, sizeof old->step_lay);
+        bytes(st.layer, (const uint8_t *)old->layer, sizeof old->layer);
+        /* LISSA used to be URCHIN algorithm 8. Move its settings and every saved part to the new slot. */
+        st.ip[16] = st.ip[7];
+        st.ip[16].algo = 0;
+        for (j = 0; j < 4; j++) st.knob[16][0][j] = st.knob[7][8][j];
+        if (st.inst == 7 && st.ip[7].algo == 8) st.inst = 16;
+        if (st.ip[7].algo == 8) st.ip[7].algo = 0;
+        for (i = 0; i < NSTEP; i++)
+            for (j = 0; j < NSNOTE; j++)
+                if (st.step_part[i][j] == PART(7, 8)) st.step_part[i][j] = PART(16, 0);
+        for (i = 0; i < NLAYER; i++)
+            if (st.layer[i].part == PART(7, 8)) st.layer[i].part = PART(16, 0);
+        had = 16;
     } else {
         /* An older state, of fourteen instruments of eight algorithms: each of its tables goes to the start
          * of this one's, and its parts are counted now. Before version 8 a step's notes have no velocity
@@ -247,7 +290,7 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
     opt_unpack();                                /* (0.3.0 and before kept zeros there: every setting as it was) */
     st.ninst = NINST;
     st.version = H1_VERSION;
-    if (st.inst >= NINST) st.inst = 0;
+    if (st.inst >= NINST) st.inst = 16;
     st.octave = (int8_t)iclamp(st.octave, -2, 2);
     st.hud &= 1;
     for (i = 0; i < NINST; i++) {
