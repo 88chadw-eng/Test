@@ -73,6 +73,7 @@ static uint8_t blob[4096], lblob[H1_LOOP_MAX];
 
 int main(void)
 {
+    H1V9Test v9;
     const uint8_t *p;
     uint32_t size, lsize;
     int i, a;
