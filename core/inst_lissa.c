@@ -38,7 +38,7 @@ static void lissa_render(Voice *v, const Blk *b, f32 *out, int n)
         f32 x=0.5f*(a0+a1)*fold;
         x=x>1.0f?2.0f-x:(x < -1.0f?-2.0f-x:x);
         x=clampf(x,-1.0f,1.0f);
-        x=sat((x+fb*(0.12f+0.78f*fuzz)*fuzz)*(1.0f+2.8f*fuzz));
+        x=softclip((x+fb*(0.12f+0.78f*fuzz)*fuzz)*(1.0f+2.8f*fuzz));
         fb=x;
         amp+=aa*(gate-amp);
         lp+=alpha*(x-lp); lp2+=alpha*(lp-lp2);
