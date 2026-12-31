@@ -27,7 +27,7 @@ static void lissa_render(Voice *v, const Blk *b, f32 *out, int n)
     f32 p0=v->ph[0], p1=v->ph[1], p2=v->ph[2];
     f32 fold=1.0f+5.0f*b->k[1], fuzz=b->k[2], tail=b->k[3];
     f32 amp=v->s[4], lp=v->s[5], lp2=v->s[6], fb=v->s[7], gate=v->env;
-    f32 cutoff=180.0f+11200.0f*powf(gate,1.35f)*(0.10f+0.90f*tail);
+    f32 cutoff=180.0f+11200.0f*(gate * sqrtfx(gate))*(0.10f+0.90f*tail);
     f32 alpha=onepole_k(1.0f/(H1_TAU*cutoff),b->sr);
     f32 aa=onepole_k(1.0f/(H1_TAU*(8.0f+75.0f*tail)),b->sr);
     int i;
