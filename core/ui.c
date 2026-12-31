@@ -114,6 +114,7 @@ static f32 vk[4], vkv[4];
 static uint32_t vrng = 0x9E3779B9u;
 
 static f32 name_t = 0.0f;                        /* seconds since the instrument came up */
+static f32 intro_t;                              /* the opening title card, once at power-up */
 static f32 page_t = 9.0f;                        /* seconds since the page opened */
 static f32 knob_touch[4] = {9.0f, 9.0f, 9.0f, 9.0f};
 static int active_col = 0;
@@ -1437,6 +1438,38 @@ static void draw_page(void)
     }
 }
 
+/* A brief opening card: a new little resident of the H1 world. It uses the same
+ * vector primitives and the current instrument ink, so it costs no assets or extra palette.
+ * It is deliberately independent of the audio engine and disappears after the first few seconds. */
+static void draw_easel_intro(void)
+{
+    f32 t = intro_t, fade = 1.0f - smooth01((t - 1.65f) / 0.45f);
+    f32 bob = 2.5f * sin_turns(t * 0.42f), blink = fractf(t * 0.31f) > 0.94f ? 0.18f : 1.0f;
+    f32 cx = 120.0f, cy = 102.0f + bob;
+    if (t >= 2.1f || fade <= 0.01f)
+        return;
+    g_dim(fade);
+    /* small drifting stars */
+    g_disc(45.0f, 69.0f + 3.0f * sin_turns(t * 0.17f), 2.0f, 0.55f);
+    g_disc(192.0f, 58.0f + 4.0f * sin_turns(t * 0.13f + 0.3f), 1.5f, 0.45f);
+    g_disc(204.0f, 137.0f + 3.0f * sin_turns(t * 0.11f), 2.0f, 0.4f);
+    g_arc(cx, cy - 3.0f, 54.0f, 0.08f, 0.42f, 1.4f, 0.32f);
+    g_arc(cx, cy - 3.0f, 54.0f, 0.58f, 0.92f, 1.4f, 0.32f);
+    /* mushroom cap and stem */
+    g_ellipse(cx, cy + 17.0f, 23.0f, 31.0f, 0.0f, 0.92f);
+    g_ellipse(cx, cy - 13.0f, 48.0f, 28.0f, 0.0f, 1.0f);
+    g_arc(cx, cy - 13.0f, 48.0f, 0.0f, 0.5f, 2.0f, 0.9f);
+    g_disc(cx - 24.0f, cy - 20.0f, 3.0f, 0.45f);
+    g_disc(cx + 17.0f, cy - 27.0f, 4.0f, 0.5f);
+    /* eyes and a tiny, pleased mouth */
+    g_ellipse(cx - 12.0f, cy + 13.0f, 4.0f, 5.0f * blink, 0.0f, 1.0f);
+    g_ellipse(cx + 12.0f, cy + 13.0f, 4.0f, 5.0f * blink, 0.0f, 1.0f);
+    g_arc(cx, cy + 20.0f, 7.0f, 0.08f, 0.42f, 1.7f, 0.8f);
+    g_text(cx, 174.0f, "A SMALL WORLD OF SOUND", 11.0f, 1.5f, 0.9f, 1);
+    g_text(cx, 194.0f, "H1  /  EXPERIMENTAL INSTRUMENTS", 7.0f, 1.0f, 0.55f, 1);
+    g_dim(1.0f);
+}
+
 void ui_frame(uint32_t now_ms)
 {
     f32 dt;
@@ -1448,6 +1481,7 @@ void ui_frame(uint32_t now_ms)
     last_ms = now;
     frame_n++;
     tsec += dt;
+    intro_t += dt;
     holds();
 
     eng_snapshot(&vis);
@@ -1508,6 +1542,7 @@ void ui_frame(uint32_t now_ms)
         draw_seq_mark();
         draw_toast();
         draw_name();
+        draw_easel_intro();
     } else {
         draw_page();
         draw_seq_mark();
