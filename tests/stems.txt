@@ -1,6 +1,9 @@
 # Stems (USB audio's channels 3..10): three layers on three instruments, then a fourth played over them by hand;
 # tools/h1_stems.py checks that each is on its own pair and that the stems add up to the master
 wait 600
+# Keep this routing fixture on COZY; LISSA is now the fresh-install default
+turn PRESET 1
+wait 200
 tap REC
 wait 100
 key 12 down
