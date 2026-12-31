@@ -215,8 +215,7 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
         bytes(st.step_lay, b + offsetof(H1V9, step_lay), sizeof st.step_lay);
         bytes(st.layer, b + offsetof(H1V9, layer), sizeof st.layer);
         /* LISSA used to be URCHIN algorithm 8. Move its settings and every saved part to the new slot. */
-        st.ip[16] = st.ip[7];
-        st.ip[16].algo = 0;
+        inst_default(16);                       /* new instrument's own envelope, mix and page defaults */
         for (j = 0; j < 4; j++) st.knob[16][0][j] = st.knob[7][8][j];
         if (st.inst == 7 && st.ip[7].algo == 8) st.inst = 16;
         if (st.ip[7].algo == 8) st.ip[7].algo = 0;
@@ -436,6 +435,13 @@ int h1_loop_load(const void *blob, uint32_t size)
             np--;                                /* (0.3.3's: no parts) */
         for (at += 4u, i = 0; i < np; at += song_parts[i].n, i++)
             bytes(song_parts[i].p, b + at, song_parts[i].n);
+        /* Version-2 loops and their attached song used PART(URCHIN, LISSA). Move all song references
+         * before song_tidy validates them against URCHIN's now-eight algorithms. */
+        for (i = 0; i < NSTEP; i++)
+            for (uint32_t j = 0; j < NSNOTE; j++)
+                if (st.step_part[i][j] == PART(7, 8)) st.step_part[i][j] = PART(16, 0);
+        for (i = 0; i < NLAYER; i++)
+            if (st.layer[i].part == PART(7, 8)) st.layer[i].part = PART(16, 0);
         song_tidy();                             /* (the record's song before its notes: they name its layers) */
     }
     r = eng_loop_load(b, size);
