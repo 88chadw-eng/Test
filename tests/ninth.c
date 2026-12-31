@@ -80,6 +80,7 @@ int main(void)
 
     /* ---- ALGORITHM ---- */
     h1_init(44100);
+    CHECK(h1_instrument() == LISSA && h1_algorithm() == 0, "a fresh install opens on standalone LISSA");
     CHECK(NALGOS(LAVA) == 9 && !strcmp(insts[LAVA]->algo[8], "HOOVER"), "LAVA has nine algorithms, the ninth HOOVER");
     for (i = 0; i < NINST; i++)
         if (i != LAVA && i != LISSA)
