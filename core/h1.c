@@ -226,7 +226,10 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
                 if (st.step_part[i][j] == PART(7, 8)) st.step_part[i][j] = PART(16, 0);
         for (i = 0; i < NLAYER; i++)
             if (st.layer[i].part == PART(7, 8)) st.layer[i].part = PART(16, 0);
-        had = 16;
+        had = 17;
+        st.ink[16][0] = insts[16]->ink[0];
+        st.ink[16][1] = insts[16]->ink[1];
+        st.ink[16][2] = insts[16]->ink[2];
     } else {
         /* An older state, of fourteen instruments of eight algorithms: each of its tables goes to the start
          * of this one's, and its parts are counted now. Before version 8 a step's notes have no velocity
