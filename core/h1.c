@@ -215,7 +215,8 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
         bytes(st.step_lay, b + offsetof(H1V9, step_lay), sizeof st.step_lay);
         bytes(st.layer, b + offsetof(H1V9, layer), sizeof st.layer);
         /* Old version 9 could have fewer populated slots: restore their defaults before the new slot. */
-        for (i = st.ninst; i < 16; i++) inst_default(i);
+        had = st.ninst < 16 ? st.ninst : 16;
+        for (i = had; i < 16; i++) inst_default(i);
         /* LISSA used to be URCHIN algorithm 8. Move its settings and every saved part to the new slot. */
         inst_default(16);                       /* new instrument's own envelope, mix and page defaults */
         for (j = 0; j < 4; j++) st.knob[16][0][j] = st.knob[7][8][j];
