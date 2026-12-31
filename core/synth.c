@@ -2521,6 +2521,7 @@ int eng_loop_load(const uint8_t *b, uint32_t n)
             d->note = e[2] & 127u;
             d->on = e[3] & 1u;
             d->part = b[4] == 1 ? PART_V8(e[4]) : part_ok(e[4]) ? e[4] : 0u;
+            if (d->part == PART(7, 8)) d->part = PART(16, 0); /* LISSA moved out of URCHIN */
             if (d->part && e[5] >= 1 && e[5] <= NLAYER && !st.layer[e[5] - 1].part) {
                 st.layer[e[5] - 1].part = d->part;  /* a layer the state lost (saved apart, before 0.3.3): back, at */
                 layer_snap(&st.layer[e[5] - 1]);    /* full and heard, on the part's settings as they are now */
