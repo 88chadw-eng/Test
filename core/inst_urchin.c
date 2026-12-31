@@ -45,6 +45,7 @@ static void urchin_block(const Blk *b)
     int i = (int)x;
     fr = x - (f32)i;
     B.algo = b->algo;
+
     /* even ratios live in slot A, odd ones in slot B: a slot only changes ratio while it is silent */
     B.ra = a->rat[2 * ((i + 1) / 2)];
     B.rb = a->rat[2 * (i / 2) + 1];
@@ -69,46 +70,7 @@ static void urchin_note(Voice *v, const Blk *b)
 static void urchin_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     const UAlgo *a = &UA[B.algo];
-    f32 pitch = v->pitch + b->bend, f = mtof(pitch);
-        f32 d0 = minf(f * b->isr, 0.42f);
-        f32 d1 = minf(f * B.ra * b->isr, 0.42f);
-        f32 d2 = minf(f * B.rb * b->isr, 0.42f);
-        f32 p0 = v->ph[0], p1 = v->ph[1], p2 = v->ph[2];
-        f32 fold = 1.0f + 5.0f * b->k[1];
-        f32 fuzz = b->k[2], tail = b->k[3];
-        f32 cross = B.index, amp = v->s[4], fuzz_state = v->s[7];
-        f32 gate = v->env;
-        f32 lp = v->s[5], lp2 = v->s[6];
-        f32 cutoff = 180.0f + 11200.0f * powf(gate, 1.35f) * (0.10f + 0.90f * tail);
-        f32 alpha = onepole_k(1.0f / (H1_TAU * cutoff), b->sr);
-        f32 amp_alpha = onepole_k(1.0f / (H1_TAU * (8.0f + 75.0f * tail)), b->sr);
-        int j;
-        if (v->env < 0.001f && amp == 0.0f) amp = 1.0f;
-        for (j = 0; j < n; j++) {
-            f32 a0 = tsin(p0 + cross * tsin(p1));
-            f32 a1 = tsin(p1 + cross * 0.72f * tsin(p2));
-            f32 x = 0.5f * (a0 + a1);
-            x *= fold;
-            x = x > 1.0f ? 2.0f - x : (x < -1.0f ? -2.0f - x : x);
-            x = x > 1.0f ? 1.0f : (x < -1.0f ? -1.0f : x);
-            /* FUZZ: a controllable, nonlinear feedback path after the fold stage. */
-            x = sat((x + fuzz_state * (0.12f + 0.78f * fuzz) * fuzz) * (1.0f + 2.8f * fuzz));
-            fuzz_state = x;
-            /* TAIL: an envelope-controlled low-pass gate, with a damped amplitude tail. */
-            amp += amp_alpha * (gate - amp);
-            lp += alpha * (x - lp);
-            lp2 += alpha * (lp - lp2);
-            out[j] = lp2 * amp * (0.65f + 0.35f * B.wb);
-            p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
-            p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
-            p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
-            cutoff = 180.0f + 11200.0f * powf(gate, 1.35f) * (0.10f + 0.90f * tail);
-            alpha = onepole_k(1.0f / (H1_TAU * cutoff), b->sr);
-        }
-        v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = p2;
-        v->s[4] = amp; v->s[5] = lp; v->s[6] = lp2; v->s[7] = fuzz_state;
-        return;
-    }
+
     f32 pitch = v->pitch + b->bend, f, dc, da, db, dd;
     f32 ks = clampf(exp2fx((60.0f - pitch) * (1.0f / 24.0f)), 0.3f, 1.6f);
     f32 menv, I = v->s[0], I1, dI, amp = v->s[4], amp1, damp;
