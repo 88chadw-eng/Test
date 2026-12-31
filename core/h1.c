@@ -202,19 +202,18 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
         bytes(d, b, (uint32_t)sizeof st);
         had = st.ninst < NINST ? st.ninst : NINST;
     } else if (was == 9u) {
-        const H1V9 *old = (const H1V9 *)b;
         for (n = 0; n < sizeof st; n++) d[n] = 0;
         bytes(d, b, (uint32_t)offsetof(H1V9, ip));
-        bytes(st.ip, (const uint8_t *)old->ip, sizeof old->ip);
-        bytes(st.ink, (const uint8_t *)old->ink, sizeof old->ink);
-        st.ninst = old->ninst;
-        bytes(st.rsv, old->rsv, sizeof old->rsv);
-        bytes(st.steps, (const uint8_t *)old->steps, sizeof old->steps);
-        bytes(st.step_part, (const uint8_t *)old->step_part, sizeof old->step_part);
-        bytes(st.knob, (const uint8_t *)old->knob, sizeof old->knob);
-        bytes(st.step_vel, old->step_vel, sizeof old->step_vel);
-        bytes(st.step_lay, old->step_lay, sizeof old->step_lay);
-        bytes(st.layer, (const uint8_t *)old->layer, sizeof old->layer);
+        bytes(st.ip, b + offsetof(H1V9, ip), sizeof(((H1V9 *)0)->ip));
+        bytes(st.ink, b + offsetof(H1V9, ink), sizeof old->ink);
+        st.ninst = b[offsetof(H1V9, ninst)];
+        bytes(st.rsv, b + offsetof(H1V9, rsv), sizeof st.rsv);
+        bytes(st.steps, b + offsetof(H1V9, steps), sizeof old->steps);
+        bytes(st.step_part, b + offsetof(H1V9, step_part), sizeof old->step_part);
+        bytes(st.knob, b + offsetof(H1V9, knob), sizeof old->knob);
+        bytes(st.step_vel, b + offsetof(H1V9, step_vel), sizeof old->step_vel);
+        bytes(st.step_lay, b + offsetof(H1V9, step_lay), sizeof old->step_lay);
+        bytes(st.layer, b + offsetof(H1V9, layer), sizeof old->layer);
         /* LISSA used to be URCHIN algorithm 8. Move its settings and every saved part to the new slot. */
         st.ip[16] = st.ip[7];
         st.ip[16].algo = 0;
