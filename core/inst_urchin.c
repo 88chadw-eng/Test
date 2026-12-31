@@ -30,6 +30,8 @@ static const UAlgo UA[NALGO] = {
     /* GLASS */ {1.0f, {4.0f, 5.0f, 6.0f, 7.0f, 9.0f, 11.0f}, 0.38f, 0.5f, 0.0f, 1},
     /* METAL */ {1.0f, {1.5f, 2.33f, 3.14f, 4.71f, 6.3f, 8.2f}, 0.70f, 0.8f, 0.0f, 3},
     /* CHAOS */ {1.0f, {0.5f, 1.01f, 1.99f, 3.03f, 5.1f, 7.77f}, 1.00f, 0.0f, 0.0f, 4},
+    /* LISSA: two mutually bending oscillators, folded into a woody, breathing tone */
+    {1.0f, {0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f}, 0.82f, 0.0f, 0.0f, 5},
 };
 
 static struct {
@@ -45,6 +47,17 @@ static void urchin_block(const Blk *b)
     int i = (int)x;
     fr = x - (f32)i;
     B.algo = b->algo;
+    if (b->algo == 8) {
+        B.ra = 0.5f + 3.5f * b->k[0];
+        B.rb = 1.0f + 5.0f * b->k[0];
+        B.wb = 0.2f + 0.6f * b->k[2];
+        B.index = 0.05f + 1.25f * b->k[1] * b->k[1];
+        B.fb = 0.12f + 0.78f * b->k[2];
+        B.mrate = 1.0f / (0.025f * exp2fx(b->k[3] * 7.0f));
+        B.floor = 0.025f + 0.18f * b->k[3];
+        B.along = 1.0f;
+        return;
+    }
     /* even ratios live in slot A, odd ones in slot B: a slot only changes ratio while it is silent */
     B.ra = a->rat[2 * ((i + 1) / 2)];
     B.rb = a->rat[2 * (i / 2) + 1];
@@ -69,6 +82,40 @@ static void urchin_note(Voice *v, const Blk *b)
 static void urchin_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     const UAlgo *a = &UA[B.algo];
+    if (B.algo == 8) {
+        f32 pitch = v->pitch + b->bend, f = mtof(pitch);
+        f32 d0 = minf(f * b->isr, 0.42f);
+        f32 d1 = minf(f * B.ra * b->isr, 0.42f);
+        f32 d2 = minf(f * B.rb * b->isr, 0.42f);
+        f32 p0 = v->ph[0], p1 = v->ph[1], p2 = v->ph[2];
+        f32 fold = 1.0f + 5.0f * b->k[1];
+        f32 cross = B.index, amp = v->s[4];
+        f32 gate = v->env;
+        f32 lp = v->s[5], lp2 = v->s[6];
+        f32 cutoff = 220.0f + 10500.0f * gate * gate * (0.15f + 0.85f * b->k[3]);
+        f32 alpha = onepole_k(1.0f / (H1_TAU * cutoff), b->sr);
+        int j;
+        if (v->env < 0.001f && amp == 0.0f) amp = 1.0f;
+        for (j = 0; j < n; j++) {
+            f32 a0 = tsin(p0 + cross * tsin(p1));
+            f32 a1 = tsin(p1 + cross * 0.72f * tsin(p2));
+            f32 x = 0.5f * (a0 + a1);
+            x *= fold;
+            x = x > 1.0f ? 2.0f - x : (x < -1.0f ? -2.0f - x : x);
+            x = x > 1.0f ? 1.0f : (x < -1.0f ? -1.0f : x);
+            lp += alpha * (x - lp);
+            lp2 += alpha * (lp - lp2);
+            out[j] = lp2 * (0.65f + 0.35f * B.wb);
+            p0 += d0; if (p0 >= 1.0f) p0 -= 1.0f;
+            p1 += d1; if (p1 >= 1.0f) p1 -= 1.0f;
+            p2 += d2; if (p2 >= 1.0f) p2 -= 1.0f;
+            cutoff = 220.0f + 10500.0f * gate * gate * (0.15f + 0.85f * b->k[3]);
+            alpha = onepole_k(1.0f / (H1_TAU * cutoff), b->sr);
+        }
+        v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = p2;
+        v->s[4] = amp; v->s[5] = lp; v->s[6] = lp2;
+        return;
+    }
     f32 pitch = v->pitch + b->bend, f, dc, da, db, dd;
     f32 ks = clampf(exp2fx((60.0f - pitch) * (1.0f / 24.0f)), 0.3f, 1.6f);
     f32 menv, I = v->s[0], I1, dI, amp = v->s[4], amp1, damp;
@@ -122,8 +169,8 @@ static void urchin_render(Voice *v, const Blk *b, f32 *out, int n)
 /* ---- picture ---------------------------------------------------------------------------- */
 #define UN 120
 #define NECHO 6
-static const uint8_t LOBES[NALGO] = {7, 5, 4, 6, 12, 9, 11, 5};
-static const uint8_t EYES[NALGO] = {1, 1, 1, 2, 3, 1, 2, 5};
+static const uint8_t LOBES[NALGO] = {7, 5, 4, 6, 12, 9, 11, 5, 8};
+static const uint8_t EYES[NALGO] = {1, 1, 1, 2, 3, 1, 2, 5, 2};
 static const f32 EYE_POS[6][5][2] = {
     {{0, 0}},
     {{0, 0}},
@@ -159,6 +206,7 @@ static APART f32 spine(int algo, f32 th, f32 mlo, f32 mfr, f32 I, f32 t)
     case 5: s = maxf(s, 0.0f); s *= s; return s * s * 1.5f - 0.15f;   /* GLASS: needles */
     case 6: return 0.7f * (s + 0.5f * sin_turns(2.0f * w + 2.0f * I * m0) + 0.33f * sin_turns(3.0f * w));   /* METAL: a gear */
     case 7: return s * (0.4f + 0.9f * sin_turns(2.0f * th + t * 0.13f)) + 0.4f * sin_turns(3.0f * th - t * 0.21f);   /* CHAOS */
+    case 8: return 0.65f * sin_turns(w + md) + 0.35f * sin_turns((L + 2.0f) * th - md * 0.7f + t * 0.025f); /* LISSA */
     }
 }
 
@@ -324,6 +372,15 @@ static SMALL void urchin_draw(const Vis *vis)
             outline(1.0f - 0.14f * (f32)j, rot - 0.012f * (f32)j * (1.0f + 2.0f * sin_turns(vis->t * 0.09f)), 2, 1.6f, a);
     }
     outline(1.0f, rot, 1, 3.0f, 1.0f);
+    if (vis->algo == 8) {
+        f32 orbit = vis->t * (0.035f + 0.09f * vis->k[2]);
+        f32 ox = 120.0f + 22.0f * cos_turns(orbit), oy = 120.0f + 22.0f * sin_turns(orbit * 1.37f);
+        g_arc(120.0f, 120.0f, 39.0f, orbit, orbit + 0.36f, 1.5f, 0.5f);
+        g_glow(ox, oy, 12.0f, 0.18f + 0.25f * lev);
+        g_disc(ox, oy, 7.0f + 2.0f * lev, 0.9f);
+        g_disc(ox + 2.0f * look[0], oy + 2.0f * look[1], 2.5f, 0.0f);
+        g_disc(240.0f - ox, 240.0f - oy, 4.0f, 0.65f);
+    }
 
     if (mt < 0.5f)
         eyes(EYES[vis->algo_prev], 1.0f - 2.0f * mt + 0.0f * lvl, vis);
@@ -335,7 +392,7 @@ const InstDef inst_urchin = {
     "URCHIN",
     {255, 96, 64},
     {"RATIO", "DEPTH", "FUZZ", "TAIL"},
-    {"KEYS", "BELL", "BASS", "BRASS", "ORGAN", "GLASS", "METAL", "CHAOS"},
+    {"KEYS", "BELL", "BASS", "BRASS", "ORGAN", "GLASS", "METAL", "CHAOS", "LISSA"},
     {{20, 45, 8, 45}, 0, {0, 40, 60, 30}, {0, 55, 0, 0}, {18, 3, 20, 50}, {0, 3, 1, 60}, {0, 0, 0}},
     0.26f,
     urchin_block, urchin_note, urchin_render, 0, urchin_draw,
