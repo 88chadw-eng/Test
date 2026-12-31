@@ -103,7 +103,7 @@ const void *h1_state(uint32_t *size)
 }
 
 /* Take a saved blob. Call it right after h1_init, before the audio starts. Anything that does not
- * look like a state of this version or of one it can read (4, 5, 6 and 8) is refused, and every value is clamped to
+ * look like a state of this version or of one it can read (4, 5, 6, 8 and 9) is refused, and every value is clamped to
  * its range.
  *
  * The blob is bytes at any address: it is copied out a byte at a time and nothing is read from it as
