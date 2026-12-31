@@ -76,9 +76,9 @@ typedef struct InstParams {
 
 #define H1_MAGIC 0x31483148u     /* "H1H1" */
 #define H1_VERSION 10u
-/* Version 9 has room for NSLOT instruments of NALGO algorithms, and says in ninst how many it was saved
+/* Version 10 has room for NSLOT instruments of NALGO algorithms, and says in ninst how many it was saved
  * with: the slots from there on are taken as new when it is loaded, so instruments can be added without a
- * new version. Versions 4, 5, 6 and 8 are of fourteen instruments of eight algorithms (H1Old, below: only
+ * new version. Version 9 had sixteen slots; version 10 adds the seventeenth. Versions 4, 5, 6 and 8 are of fourteen instruments of eight algorithms (H1Old, below: only
  * its offsets are used), their parts packed in bits (PART_V8); 7 was never released. Version 8 is H1Old
  * and no more. Version 6 is it up to the steps' velocities: those, the steps' layers and the layers came
  * with version 8. Versions 4 and 5 are the same up to steps: there a step held four notes, not eight
