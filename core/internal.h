@@ -246,7 +246,7 @@ extern const InstDef inst_pip, inst_bonk, inst_urchin, inst_twang, inst_lava, in
                      inst_bard, inst_turbo, inst_orbit, inst_cozy, inst_koi, inst_tilt, inst_plunk, inst_lissa;
 extern const InstDef *const insts[NINST];
 /* how many algorithms an instrument has: eight, or nine where it names a ninth */
-#define NALGOS(i) (insts[i]->algo[NALGO - 1] ? NALGO : NALGO - 1)
+#define NALGOS(i) (!insts[i]->algo[1] ? 1 : (insts[i]->algo[NALGO - 1] ? NALGO : NALGO - 1))
 /* a part that names an instrument and one of the algorithms it has */
 static inline int part_ok(uint32_t p) { return PART_SOME(p) && PART_ALGO(p) < NALGOS(PART_INST(p)); }
 
