@@ -424,7 +424,7 @@ SMALL const void *h1_loop_export(uint32_t *size, uint8_t meta[H1_META_N])
 int h1_loop_load(const void *blob, uint32_t size)
 {
     const uint8_t *b = (const uint8_t *)blob;
-    uint32_t at = size >= 12u ? 12u + 8u * ((uint32_t)b[6] | (uint32_t)b[7] << 8) : size, i;
+    uint32_t at = size >= 12u ? 12u + 8u * ((uint32_t)b[6] | (uint32_t)b[7] << 8) : size, i, j;
     int r;
     uint32_t np = sizeof song_parts / sizeof song_parts[0];
     songp.on = songp.n = 0;
@@ -438,7 +438,7 @@ int h1_loop_load(const void *blob, uint32_t size)
         /* Version-2 loops and their attached song used PART(URCHIN, LISSA). Move all song references
          * before song_tidy validates them against URCHIN's now-eight algorithms. */
         for (i = 0; i < NSTEP; i++)
-            for (uint32_t j = 0; j < NSNOTE; j++)
+            for (j = 0; j < NSNOTE; j++)
                 if (st.step_part[i][j] == PART(7, 8)) st.step_part[i][j] = PART(16, 0);
         for (i = 0; i < NLAYER; i++)
             if (st.layer[i].part == PART(7, 8)) st.layer[i].part = PART(16, 0);
