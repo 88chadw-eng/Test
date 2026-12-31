@@ -256,6 +256,16 @@ int main(void)
           "step and layer parts migrate to standalone LISSA");
     CHECK(st.ninst == NINST, "instrument count upgrades to seventeen");
 
+    /* A version-2 loop can also carry the old counted URCHIN/LISSA part. */
+    memset(lblob, 0, sizeof lblob);
+    lblob[0] = 0x48; lblob[1] = 0x31; lblob[2] = 0x4c; lblob[3] = 0x50;
+    lblob[4] = 2; lblob[6] = 1; lblob[8] = 0xe0; lblob[9] = 1;
+    lblob[14] = 60; lblob[15] = 1; lblob[16] = PART(7, 8); lblob[18] = 100;
+    h1_init(44100);
+    CHECK(h1_loop_load(lblob, 20) == 0, "legacy version-2 LISSA loop loads");
+    p = (const uint8_t *)h1_loop(&lsize);
+    CHECK(lsize >= 20 && p[16] == PART(LISSA, 0), "legacy loop event is reassigned to standalone LISSA");
+
     printf("ninth: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
