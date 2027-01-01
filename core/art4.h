@@ -1,0 +1,59 @@
+/* EASEL-1 compact artwork: 16-colour indexed pixels, two per byte.
+ *
+ * Asset layout is deliberately simple and byte-addressable on the FM-1:
+ *   byte 0..47: 16 RGB888 palette entries (R,G,B)
+ *   byte 48.. : row-major pixel indices, high nibble first
+ *
+ * Keep this decoder independent of the drawing and presentation code. The
+ * device and browser ports can share it without changing H1's 8-bit vector
+ * framebuffer or its dirty-rectangle contract.
+ */
+#pragma once
+#include <stdint.h>
+
+#define H1_ART4_PALETTE_BYTES 48u
+
+typedef struct H1Art4 {
+    const uint8_t *bytes;
+    uint16_t width;
+    uint16_t height;
+} H1Art4;
+
+/* Number of bytes occupied by the packed pixel plane. */
+static inline uint32_t h1_art4_pixel_bytes(const H1Art4 *art)
+{
+    uint32_t pixels = (uint32_t)art->width * (uint32_t)art->height;
+    return (pixels + 1u) >> 1;
+}
+
+/* Return one palette index. Out-of-range coordinates are transparent (index 0). */
+static inline uint8_t h1_art4_index(const H1Art4 *art, uint16_t x, uint16_t y)
+{
+    uint32_t p;
+    uint8_t pair;
+    if (!art || !art->bytes || x >= art->width || y >= art->height)
+        return 0;
+    p = (uint32_t)y * (uint32_t)art->width + (uint32_t)x;
+    pair = art->bytes[H1_ART4_PALETTE_BYTES + (p >> 1)];
+    return (uint8_t)((p & 1u) ? (pair & 15u) : (pair >> 4));
+}
+
+/* Convert one palette entry to RGB565, matching the FM-1 panel format. */
+static inline uint16_t h1_art4_colour(const H1Art4 *art, uint8_t index)
+{
+    const uint8_t *p;
+    uint32_t r, g, b;
+    if (!art || !art->bytes)
+        return 0;
+    p = art->bytes + (uint32_t)(index & 15u) * 3u;
+    r = p[0]; g = p[1]; b = p[2];
+    return (uint16_t)(((r * 31u / 255u) << 11) |
+                      ((g * 63u / 255u) << 5) |
+                      (b * 31u / 255u));
+}
+
+/* Read a pixel directly as RGB565; useful for the port-side compositor. */
+static inline uint16_t h1_art4_pixel(const H1Art4 *art, uint16_t x, uint16_t y)
+{
+    return h1_art4_colour(art, h1_art4_index(art, x, y));
+}
