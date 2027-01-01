@@ -1492,7 +1492,7 @@ static void draw_easel_intro(void)
     g_ellipse(cx + 12.0f, cy + 13.0f, 4.0f, 5.0f * blink, 0.0f, 1.0f);
     g_arc(cx, cy + 20.0f, 7.0f, 0.08f, 0.42f, 1.7f, 0.8f);
     g_text(cx, 174.0f, "A SMALL WORLD OF SOUND", 11.0f, 1.5f, 0.9f, 1);
-    g_text(cx, 194.0f, "H1  /  EXPERIMENTAL INSTRUMENTS", 7.0f, 1.0f, 0.55f, 1);
+    g_text(cx, 194.0f, "EASEL  /  EXPERIMENTAL INSTRUMENTS", 7.0f, 1.0f, 0.55f, 1);
     g_dim(1.0f);
 }
 
