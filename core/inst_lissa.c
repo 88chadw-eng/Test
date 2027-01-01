@@ -53,33 +53,59 @@ static void lissa_render(Voice *v, const Blk *b, f32 *out, int n)
 static f32 lissa_phase;
 static SMALL void lissa_draw(const Vis *vis)
 {
-    f32 dt=vis->dt, t=vis->t, lev=vis->level, a=t*(0.025f+0.07f*vis->k[2]);
-    f32 x=120.0f+38.0f*cos_turns(a), y=120.0f+38.0f*sin_turns(a*1.37f);
+    f32 path[48 * 2], t = vis->t, lev = vis->level;
+    f32 phase, spread, twist, pulse;
     int i;
-    if(vis->fresh) lissa_phase=0.0f;
-    lissa_phase=fractf(lissa_phase+dt*(0.04f+0.2f*lev));
-    g_arc(120.0f,120.0f,49.0f,a,a+0.48f,2.0f,0.65f);
-    g_arc(120.0f,120.0f,31.0f,-a*0.73f,-a*0.73f+0.38f,1.5f,0.45f);
-    /* A tiny two-winged resident rides the oscillator paths. */
+    if (vis->fresh) lissa_phase = 0.0f;
+    lissa_phase = fractf(lissa_phase + vis->dt * (0.035f + 0.18f * lev));
+    phase = lissa_phase * 6.2831853f;
+    spread = 38.0f + 15.0f * vis->k[0];
+    twist = 1.0f + 3.0f * vis->k[1];
+    pulse = 0.5f + 0.5f * sin_turns(t * (0.12f + 0.35f * vis->k[2]));
+
+    /* Printed-paper field, registration marks and a bold modular instrument frame. */
+    g_rect(18.0f, 39.0f, 204.0f, 162.0f, 0.94f);
+    g_rect(18.0f, 39.0f, 204.0f, 5.0f, 0.24f);
+    g_rect(18.0f, 196.0f, 204.0f, 5.0f, 0.24f);
+    g_line(28.0f, 52.0f, 28.0f, 188.0f, 1.0f, 0.28f);
+    g_line(212.0f, 52.0f, 212.0f, 188.0f, 1.0f, 0.28f);
+    g_text(34.0f, 32.0f, "LISSA / PHASE STUDY", 8.0f, 1.0f, 0.95f, 0);
+    g_text(34.0f, 214.0f, "CROSS MODULATION  -  01", 7.0f, 1.0f, 0.85f, 0);
+
+    /* The two oscillator paths are drawn as interlocking printed ribbons. */
+    for (i = 0; i < 48; i++) {
+        f32 u = (f32)i / 47.0f;
+        f32 a = u * 6.2831853f;
+        path[i * 2] = 120.0f + spread * sin_turns(u);
+        path[i * 2 + 1] = 120.0f + (spread * 0.72f) * sin_turns(twist * u + phase * 0.15915494f);
+    }
+    g_poly(path, 48, 0, 5.0f, 0.20f);
+    g_poly(path, 48, 0, 2.2f, 0.86f);
+    for (i = 0; i < 48; i++) {
+        f32 u = (f32)i / 47.0f;
+        path[i * 2] = 120.0f + (spread * 0.72f) * sin_turns(twist * u + 0.25f);
+        path[i * 2 + 1] = 120.0f + spread * sin_turns(u + phase * 0.15915494f);
+    }
+    g_poly(path, 48, 0, 3.0f, 0.55f);
+
+    /* A small signal lamp travels the outer orbit; the central patch socket breathes with LPG. */
     {
-        f32 flap = 0.55f + 0.45f * sin_turns(t * (0.8f + 0.7f * vis->k[1]));
-        f32 cx = 120.0f + 5.0f * sin_turns(a * 0.7f);
-        f32 cy = 120.0f + 4.0f * cos_turns(a * 0.9f);
-        g_ellipse(cx - 9.0f, cy - 2.0f, 10.0f, 5.0f + 5.0f * flap, 1.4f, 0.55f);
-        g_ellipse(cx + 9.0f, cy - 2.0f, 10.0f, 5.0f + 5.0f * flap, 1.4f, 0.55f);
-        g_ellipse(cx, cy + 1.0f, 3.0f, 10.0f, 0.0f, 0.95f);
-        g_disc(cx - 1.0f, cy - 2.0f, 1.0f, 0.25f);
-        g_disc(cx + 1.0f, cy - 2.0f, 1.0f, 0.25f);
-        g_arc(cx - 2.0f, cy - 9.0f, 5.0f, 0.55f, 0.85f, 1.0f, 0.7f);
-        g_arc(cx + 2.0f, cy - 9.0f, 5.0f, 0.15f, 0.45f, 1.0f, 0.7f);
+        f32 a = phase * 0.15915494f;
+        f32 x = 120.0f + 70.0f * cos_turns(a);
+        f32 y = 120.0f + 52.0f * sin_turns(a * 1.5f);
+        g_ring(120.0f, 120.0f, 72.0f, 1.0f, 0.28f);
+        g_disc(x, y, 4.0f + 2.0f * lev, 0.96f);
+        g_disc(120.0f, 120.0f, 9.0f + 5.0f * pulse, 0.25f);
+        g_ring(120.0f, 120.0f, 13.0f + 5.0f * pulse, 2.0f, 0.92f);
+        g_disc(120.0f, 120.0f, 3.0f, 0.15f);
     }
-    g_glow(x,y,13.0f,0.18f+0.3f*lev);
-    g_disc(x,y,6.0f+3.0f*lev,0.95f);
-    g_disc(240.0f-x,240.0f-y,4.0f,0.7f);
-    for(i=0;i<3;i++) {
-        f32 r=17.0f+12.0f*(f32)i+5.0f*sin_turns(lissa_phase+(f32)i/3.0f);
-        g_arc(120.0f,120.0f,r,a*0.4f+(f32)i*0.31f,a*0.4f+(f32)i*0.31f+0.24f,1.0f,0.22f+0.12f*lev);
+    /* Patch points and tiny registration dots make it feel like a page from a field manual. */
+    for (i = 0; i < 4; i++) {
+        f32 x = 48.0f + (f32)i * 48.0f;
+        g_ring(x, 180.0f, 5.0f, 1.5f, i == 2 ? 0.82f : 0.38f);
+        g_disc(x, 180.0f, 1.8f, 0.16f);
     }
+    g_line(48.0f, 169.0f, 192.0f, 169.0f, 1.0f, 0.24f);
 }
 const InstDef inst_lissa = {
     "LISSA", {112, 190, 206},
