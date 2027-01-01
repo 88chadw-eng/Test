@@ -1142,6 +1142,32 @@ static APART void build_palette(void)
     force_full = 1;
 }
 
+/* ---- EASEL panel language ---------------------------------------------------------------
+ * A quiet instrument-panel frame: a header rail, patch sockets down the sides and a lower
+ * rail. The instrument drawing remains the visual centre; these marks use the existing palette. */
+static void draw_easel_panel(void)
+{
+    int i;
+    f32 pulse = 0.45f + 0.08f * sin_turns(tsec * 0.08f);
+    g_mode(G_MAX);
+    g_dim(1.0f);
+    g_rect(0.0f, 0.0f, 240.0f, 2.0f, 0.18f);
+    g_rect(0.0f, 32.0f, 240.0f, 1.0f, 0.22f);
+    g_rect(0.0f, 226.0f, 240.0f, 2.0f, 0.20f);
+    g_line(8.0f, 34.0f, 8.0f, 224.0f, 1.0f, 0.16f);
+    g_line(232.0f, 34.0f, 232.0f, 224.0f, 1.0f, 0.16f);
+    for (i = 0; i < 5; i++) {
+        f32 y = 48.0f + (f32)i * 39.0f;
+        g_ring(8.0f, y, 3.2f, 1.0f, pulse);
+        g_disc(8.0f, y, 1.0f, 0.18f);
+        g_ring(232.0f, y, 3.2f, 1.0f, pulse);
+        g_disc(232.0f, y, 1.0f, 0.18f);
+    }
+    g_text(14.0f, 15.0f, "EASEL / FIELD INSTRUMENT", 8.0f, 1.0f, 0.42f, 0);
+    g_text(226.0f, 15.0f, "01", 8.0f, 1.0f, 0.42f, 2);
+    g_line(14.0f, 234.0f, 226.0f, 234.0f, 1.0f, 0.18f);
+}
+
 /* ---- drawing ---------------------------------------------------------------------------- */
 static void draw_name(void)
 {
@@ -1529,6 +1555,7 @@ void ui_frame(uint32_t now_ms)
     g_dim(1.0f);
     g_origin(0.0f, 0.0f);
     if (page == PG_HOME) {
+        draw_easel_panel();
         /* the art sits back while the name is up, then comes forward */
         g_dim(name_t < 0.55f ? 0.3f : 0.3f + 0.7f * smooth01((name_t - 0.55f) / 0.4f));
         if (opt[OPT_ANIM])                       /* SETUP ANIM OFF: no picture, the name and the algorithm still */
