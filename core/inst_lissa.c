@@ -60,6 +60,19 @@ static SMALL void lissa_draw(const Vis *vis)
     lissa_phase=fractf(lissa_phase+dt*(0.04f+0.2f*lev));
     g_arc(120.0f,120.0f,49.0f,a,a+0.48f,2.0f,0.65f);
     g_arc(120.0f,120.0f,31.0f,-a*0.73f,-a*0.73f+0.38f,1.5f,0.45f);
+    /* A tiny two-winged resident rides the oscillator paths. */
+    {
+        f32 flap = 0.55f + 0.45f * sin_turns(t * (0.8f + 0.7f * vis->k[1]));
+        f32 cx = 120.0f + 5.0f * sin_turns(a * 0.7f);
+        f32 cy = 120.0f + 4.0f * cos_turns(a * 0.9f);
+        g_ellipse(cx - 9.0f, cy - 2.0f, 10.0f, 5.0f + 5.0f * flap, 1.4f, 0.55f);
+        g_ellipse(cx + 9.0f, cy - 2.0f, 10.0f, 5.0f + 5.0f * flap, 1.4f, 0.55f);
+        g_ellipse(cx, cy + 1.0f, 3.0f, 10.0f, 0.0f, 0.95f);
+        g_disc(cx - 1.0f, cy - 2.0f, 1.0f, 0.25f);
+        g_disc(cx + 1.0f, cy - 2.0f, 1.0f, 0.25f);
+        g_arc(cx - 2.0f, cy - 9.0f, 5.0f, 0.55f, 0.85f, 1.0f, 0.7f);
+        g_arc(cx + 2.0f, cy - 9.0f, 5.0f, 0.15f, 0.45f, 1.0f, 0.7f);
+    }
     g_glow(x,y,13.0f,0.18f+0.3f*lev);
     g_disc(x,y,6.0f+3.0f*lev,0.95f);
     g_disc(240.0f-x,240.0f-y,4.0f,0.7f);
