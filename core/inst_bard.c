@@ -553,290 +553,50 @@ static void creature(int kind, f32 gy, const Vis *vis, f32 lev)
 
 static SMALL void bard_draw(const Vis *vis)
 {
-    f32 dt = vis->dt, t = vis->t, drone = vis->k[0], course = vis->k[1], bite = vis->k[2], age = vis->k[3], mt = smooth01(vis->algo_t);
-    f32 lev, nib = 4.0f + 3.4f * bite, shake = age * age, want[12] = {0}, gy = 221.0f;
-    int i, j, algo = vis->algo;
-
-    if (vis->fresh) {
-        for (i = 0; i < NNM; i++)
-            nm[i].live = 0;
-        {                                        /* the page was used before: an older tune shows through */
-            f32 gyy = 12.0f;
-            int k = 0;
-            for (j = 0; j < 3; j++)
-                for (i = 0; STAFF[j][0] + 12.0f + (f32)i * 13.0f < STAFF[j][1] - 8.0f && k < 36; i++) {
-                    Neume *q = &nm[k];
-                    gyy = clampf(gyy + (hsh((uint32_t)k * 7u + 3u) - 0.5f) * 9.0f, 0.0f, 24.0f);
-                    q->staff = (uint8_t)j; q->live = 3; q->x = STAFF[j][0] + 12.0f + (f32)i * 13.0f; q->y = gyy;
-                    q->born = -9.0f; q->down = hsh((uint32_t)k + 40u) > 0.6f; q->tied = 0; q->voice = 0; q->serial = 0xFFFFFFFFu;
-                    k++;
-                }
-            nm_w = k % NNM;
-        }
-        for (i = 0; i < NVOICE; i++)
-            seen_s[i] = vis->v[i].serial;
-        for (i = 0; i < 12; i++)
-            bud[i] = 0.0f;
-        cur_staff = 0;
-        cur_x = STAFF[0][0] + 8.0f;
-        last_t = -9.0f;
-        ears = 0.0f;
-        pagel = 0.0f;
-    }
-    lev = sat(vis->level * 3.0f);
-    pagel += (lev - pagel) * minf(1.0f, dt * 8.0f);
-    drone_vis += ((lev > 0.02f ? drone : drone * 0.45f) - drone_vis) * minf(1.0f, dt * 3.0f);
-
-    /* the scribe: a new note is a new neume */
-    for (i = 0; i < NVOICE; i++) {
-        const VVoice *v = &vis->v[i];
-        if (v->on) {
-            int pc = ((int)(v->pitch + 0.5f) % 12 + 12) % 12;
-            if (v->env > want[pc]) want[pc] = v->env;
-        }
-        if (v->serial != seen_s[i]) {
-            Neume *q;
-            f32 y = pitch_dy(v->pitch);
-            seen_s[i] = v->serial;
-            if (t - last_t > 0.045f) {           /* (notes struck together share a place: a chord is a stack) */
-                cur_x += nib + 5.0f + (t - last_t > 0.6f ? 5.0f : 0.0f);
-                if (cur_x > STAFF[cur_staff][1] - 8.0f) {
-                    cur_staff = (cur_staff + 1) % 3;
-                    cur_x = STAFF[cur_staff][0] + 9.0f;
-                    for (j = 0; j < NNM; j++)    /* the old line is scraped off as the new one goes over it */
-                        if (nm[j].live == 1 && nm[j].staff == cur_staff) {
-                            nm[j].live = 2;
-                            nm[j].gone = t;
-                        }
-                }
-            }
-            for (j = 0; j < NNM; j++)            /* (the new ink covers the old) */
-                if (nm[j].live == 3 && nm[j].staff == cur_staff && absf(nm[j].x - cur_x) < 9.0f) {
-                    nm[j].live = 2;
-                    nm[j].gone = t;
-                }
-            q = &nm[nm_w];
-            nm_w = (nm_w + 1) % NNM;
-            q->staff = (uint8_t)cur_staff;
-            q->live = 1;
-            q->x = cur_x;
-            q->y = y;
-            q->born = t;
-            q->down = y > last_y + 0.5f;
-            q->tied = t - last_t < 0.4f && t - last_t > 0.045f;
-            q->voice = (uint8_t)i;
-            q->serial = v->serial;
-            last_t = t;
-            last_y = y;
-            ears = 1.0f;
-        }
-    }
-    for (i = 0; i < 12; i++)
-        bud[i] += (sat(want[i] * 1.6f) - bud[i]) * minf(1.0f, dt * (want[i] > bud[i] ? 16.0f : 2.5f));
-    cr_update(algo % 3, vis, ears >= 1.0f);
-    ears = maxf(0.0f, ears - dt * 2.2f);
-
-    g_dim(1.0f - 0.32f * age);
-
-    /* the frame */
-    g_line(3.0f, 4.0f, 237.0f, 4.0f, 1.0f, 0.55f);
-    g_line(3.0f, 8.0f, 237.0f, 8.0f, 2.0f, 0.9f);
-    for (i = 0; i < 24; i++)
-        g_disc(8.0f + (f32)i * 9.75f, 12.5f, 0.9f, 0.5f + 0.5f * (i % 12 < 12 ? bud[i % 12] : 0.0f));
-
-    /* the vines */
-    vine(11.0f, 88.0f, 212.0f, 0, vis, course, bite, shake);
-    vine(234.0f, 58.0f, 212.0f, 6, vis, course, bite, shake);
-
-    /* the staves, and what has been written on them */
-    for (j = 0; j < 3; j++) {
-        for (i = 0; i < 4; i++) {
-            f32 y = STAFF[j][2] + (f32)i * SGAP, wob = shake * 1.2f * (hsh((uint32_t)(j * 4 + i)) - 0.5f);
-            g_line(STAFF[j][0], y + wob, STAFF[j][1], y - wob, 1.0f, 0.42f);
-            if (course > 0.04f)
-                g_line(STAFF[j][0], y + wob + 1.6f, STAFF[j][1], y - wob + 1.6f, 1.0f, 0.3f * course);
-        }
-        /* the clef: a C, as they wrote it */
-        g_rect(STAFF[j][0] - 1.0f, STAFF[j][2] + SGAP * 0.5f - 0.5f, 3.0f, SGAP * 2.0f + 1.0f, 0.9f);
-        g_rect(STAFF[j][0] + 2.0f, STAFF[j][2] + SGAP * 0.5f - 0.5f, 3.0f, 3.0f, 0.9f);
-        g_rect(STAFF[j][0] + 2.0f, STAFF[j][2] + SGAP * 2.5f - 2.5f, 3.0f, 3.0f, 0.9f);
-    }
-    for (i = 0; i < NNM; i++) {
-        Neume *q = &nm[i];
-        const Neume *p = &nm[(i + NNM - 1) % NNM];
-        f32 x, y, a = 1.0f, z = nib, wet, sing = 0.0f, tw;
-        int k;
-        if (!q->live)
-            continue;
-        if (q->live == 2) {
-            a = 1.0f - (t - q->gone) * 2.5f;
-            if (a <= 0.0f) { q->live = 0; continue; }
-            if (q->serial == 0xFFFFFFFFu) a *= 0.3f;
-        } else if (q->live == 3)
-            a = 0.3f;
-        wet = sat((t - q->born) * 7.0f);
-        if (vis->v[q->voice].on && vis->v[q->voice].serial == q->serial)
-            sing = vis->v[q->voice].env;
-        x = q->x + shake * 2.0f * (hsh(q->serial * 3u + 1u) - 0.5f);
-        y = STAFF[q->staff][2] + q->y + shake * 3.0f * (hsh(q->serial * 5u + 2u) - 0.5f);
-        z *= 1.0f + 0.9f * (1.0f - wet) + 0.25f * sing;
-        for (k = (course > 0.04f ? 1 : 0); k >= 0; k--) {
-            tw = k ? 2.0f + 3.0f * course : 0.0f;
-            if (q->down || algo == 2 || algo == 5) {             /* a falling note leans: a lozenge */
-                f32 d[8];
-                d[0] = x + tw; d[1] = y + tw * 0.4f - z * 0.75f;
-                d[2] = x + tw + z * 0.75f; d[3] = y + tw * 0.4f;
-                d[4] = x + tw; d[5] = y + tw * 0.4f + z * 0.75f;
-                d[6] = x + tw - z * 0.75f; d[7] = y + tw * 0.4f;
-                g_fill(d, 4, a * (k ? 0.5f * course : 1.0f));
-            } else {
-                g_rect(x + tw - z * 0.5f, y + tw * 0.4f - z * 0.5f, z, z, a * (k ? 0.5f * course : 1.0f));
-                if (algo != 7)                   /* its tail */
-                    g_line(x + tw + z * 0.5f - 0.5f, y + tw * 0.4f, x + tw + z * 0.5f - 0.5f, y + tw * 0.4f + z + 4.0f, 1.0f, a * (k ? 0.4f * course : 0.9f));
-            }
-        }
-        if (q->tied && p->live && p->staff == q->staff && p->x < q->x)        /* sung in one breath: joined */
-            g_line(p->x + nib * 0.5f, STAFF[p->staff][2] + p->y, x - z * 0.5f, y, 1.0f, a * 0.8f);
-        if (sing > 0.03f)
-            g_ring(x, y, z * 0.5f + 3.5f + 3.0f * sing, 1.0f, a * sat(sing * 2.0f) * 0.8f);
-    }
-    /* the quill, where the next note will go */
+    f32 t = vis->t, level = sat(vis->level * 3.0f);
+    f32 pulse = 0.5f + 0.5f * sin_turns(t * 0.17f);
+    f32 x, y, a;
+    int i;
+    /* A small illuminated manuscript: open book, harp and a listening moon. */
+    g_dim(1.0f - 0.22f * vis->k[3]);
+    g_line(12.0f, 207.0f, 228.0f, 207.0f, 1.5f, 0.75f);
+    g_line(18.0f, 211.0f, 222.0f, 211.0f, 1.0f, 0.45f);
+    /* Open book leaves. */
     {
-        f32 qx = cur_x + nib + 5.0f, qy = STAFF[cur_staff][2] + last_y - 3.0f + 1.5f * sin_turns(t * 0.4f) - 5.0f * ears, xy[10];
-        if (qx > STAFF[cur_staff][1] - 4.0f) qx = STAFF[cur_staff][1] - 4.0f;
-        xy[0] = qx; xy[1] = qy;
-        xy[2] = qx + 5.0f; xy[3] = qy - 8.0f;
-        xy[4] = qx + 12.0f; xy[5] = qy - 15.0f;
-        xy[6] = qx + 21.0f; xy[7] = qy - 20.0f;
-        xy[8] = qx + 30.0f; xy[9] = qy - 22.0f;
-        g_poly(xy, 5, 0, 1.3f, 0.95f);
-        for (i = 1; i < 5; i++) {                /* the barbs */
-            g_line(xy[2 * i], xy[2 * i + 1], xy[2 * i] + 3.0f, xy[2 * i + 1] - 6.0f, 1.0f, 0.75f);
-            g_line(xy[2 * i], xy[2 * i + 1], xy[2 * i] + 6.0f, xy[2 * i + 1] + 2.0f, 1.0f, 0.75f);
-        }
+        f32 p[12] = {18,72, 112,82, 120,188, 112,178, 18,168, 18,72};
+        g_fill(p, 6, 0.22f);
+        p[0]=222; p[1]=72; p[2]=128; p[3]=82; p[4]=120; p[5]=188;
+        p[6]=128; p[7]=178; p[8]=222; p[9]=168; p[10]=222; p[11]=72;
+        g_fill(p, 6, 0.22f);
     }
-
-    /* the heavens, between the first line and the second: a sun in splendour, a moon, the fixed stars */
-    {
-        f32 sx = 204.0f, sy = 72.0f, mx = 112.0f, my = 72.0f, turn = t * 0.02f;
-        g_disc(sx, sy, 6.0f + 1.5f * pagel, 1.0f);
-        for (i = 0; i < 12; i++) {
-            f32 an = (f32)i / 12.0f + turn, c = cos_turns(an), sn = sin_turns(an), r0 = 9.5f, r1 = (i & 1 ? 14.0f : 17.0f) + 5.0f * pagel;
-            if (i & 1) {                         /* every other ray is a flame */
-                f32 xy[8], px = -sn, py = c;
-                for (j = 0; j < 4; j++) {
-                    f32 u = (f32)j / 3.0f, r = lerpf(r0, r1, u), wv = 1.6f * sin_turns(u * 1.0f + t * 0.5f) * u;
-                    xy[2 * j] = sx + c * r + px * wv;
-                    xy[2 * j + 1] = sy + sn * r + py * wv;
-                }
-                g_poly(xy, 4, 0, 1.2f, 0.9f);
-            } else
-                g_line(sx + c * r0, sy + sn * r0, sx + c * r1, sy + sn * r1, 1.5f, 0.95f);
-        }
-        g_disc(mx, my, 8.0f, 0.95f);
-        g_mode(G_PAINT);
-        g_disc(mx + 4.0f, my - 1.5f, 7.0f, 0.0f);
-        g_mode(G_MAX);
-        for (i = 0; i < 7; i++) {
-            f32 qx = 132.0f + (f32)i * 9.0f, qy = 66.0f + 12.0f * hsh((uint32_t)i + 300u), tw = 1.5f + 1.5f * (0.5f + 0.5f * sin_turns(t * 0.3f + (f32)i * 0.37f)) + 2.0f * bud[i];
-            g_line(qx - tw, qy, qx + tw, qy, 1.0f, 0.8f);
-            g_line(qx, qy - tw, qx, qy + tw, 1.0f, 0.8f);
-        }
+    g_line(120.0f, 82.0f, 120.0f, 190.0f, 2.0f, 0.85f);
+    for (i=0;i<5;i++) {
+        y=102.0f+(f32)i*13.0f;
+        g_line(29.0f,y,107.0f,y+5.0f,1.0f,0.48f);
+        g_line(133.0f,y+5.0f,211.0f,y,1.0f,0.48f);
     }
-
-    /* the great initial */
-    {
-        f32 bx = 20.0f, by = 20.0f, bs = 60.0f, glow = 0.55f + 0.45f * pagel, lw = 4.5f + 3.0f * bite;
-        const char *ch = INITIAL[mt < 0.5f ? vis->algo_prev : algo];
-        f32 la = absf(2.0f * mt - 1.0f);
-        g_line(bx, by, bx + bs, by, 2.2f, 1.0f); g_line(bx, by + bs, bx + bs, by + bs, 2.2f, 1.0f);
-        g_line(bx, by, bx, by + bs, 2.2f, 1.0f); g_line(bx + bs, by, bx + bs, by + bs, 2.2f, 1.0f);
-        g_line(bx + 4.0f, by + 4.0f, bx + bs - 4.0f, by + 4.0f, 1.0f, 0.7f); g_line(bx + 4.0f, by + bs - 4.0f, bx + bs - 4.0f, by + bs - 4.0f, 1.0f, 0.7f);
-        g_line(bx + 4.0f, by + 4.0f, bx + 4.0f, by + bs - 4.0f, 1.0f, 0.7f); g_line(bx + bs - 4.0f, by + 4.0f, bx + bs - 4.0f, by + bs - 4.0f, 1.0f, 0.7f);
-        for (i = -6; i <= 6; i++) {              /* the ground behind the letter: a diaper of crossed lines and dots */
-            f32 c = (f32)i * 8.0f, lo = maxf(-26.0f, c - 26.0f), hi = minf(26.0f, c + 26.0f);
-            if (hi > lo) {
-                g_line(bx + 30.0f + lo, by + 30.0f + lo - c, bx + 30.0f + hi, by + 30.0f + hi - c, 1.0f, 0.3f * glow);
-                g_line(bx + 30.0f + lo, by + 30.0f - lo + c, bx + 30.0f + hi, by + 30.0f - hi + c, 1.0f, 0.3f * glow);
-            }
-        }
-        for (i = 0; i < 4; i++) {
-            f32 jx = bx + ((i & 1) ? bs : 0.0f), jy = by + ((i & 2) ? bs : 0.0f);
-            g_mode(G_PAINT);
-            g_disc(jx, jy, 5.0f, 0.0f);
-            g_mode(G_MAX);
-            g_ring(jx, jy, 4.0f, 1.2f, 1.0f);
-            g_disc(jx, jy, 1.2f + 1.6f * pagel, 1.0f);
-        }
-        g_mode(G_PAINT);
-        g_text(bx + bs * 0.5f, by + 11.0f, ch, 38.0f, lw + 7.0f, 0.0f, 1);
-        g_mode(G_MAX);
-        g_text(bx + bs * 0.5f, by + 11.0f, ch, 38.0f, lw + 2.5f, la, 1);
-        g_mode(G_PAINT);                         /* a versal: the letter is drawn as its outline, with a line down its middle */
-        g_text(bx + bs * 0.5f, by + 11.0f, ch, 38.0f, lw - 0.5f, 0.0f, 1);
-        g_mode(G_MAX);
-        g_text(bx + bs * 0.5f, by + 11.0f, ch, 38.0f, 1.0f + 1.5f * pagel, la * (0.5f + 0.5f * pagel), 1);
-        /* a tendril that leaves the box and wanders down to the vine */
-        g_arc(bx, by + bs + 8.0f, 8.0f, 0.75f, 1.0f + 0.25f, 1.2f, 0.8f);
-        leaf(bx - 8.0f, by + bs + 8.0f, -0.5f, 0.86f, 8.0f, 0.8f);
+    /* Harp silhouette rising from the page. */
+    g_line(63.0f,164.0f,82.0f,57.0f,3.0f,0.95f);
+    g_line(82.0f,57.0f,104.0f,163.0f,2.0f,0.85f);
+    g_arc(82.0f,112.0f,57.0f,0.72f,0.98f,2.0f,0.8f);
+    for(i=0;i<7;i++) {
+        x=70.0f+(f32)i*4.0f;
+        g_line(x,91.0f+(f32)i*1.7f, x+((f32)i-3.0f)*2.0f,158.0f,1.0f,0.65f+0.25f*level);
     }
-
-    /* the bottom of the page: the ground is the drone, and somebody is walking on it */
-    {
-        f32 xy[2 * 31], amp = drone_vis * (1.2f + 3.0f * pagel);
-        for (i = 0; i <= 30; i++) {
-            f32 u = (f32)i / 30.0f;
-            xy[2 * i] = 22.0f + 196.0f * u;
-            xy[2 * i + 1] = gy + 3.0f + amp * sin_turns(u * 6.0f - t * 1.3f) * sin_turns(u * 0.5f);
-        }
-        g_poly(xy, 31, 0, 1.0f + 5.0f * drone_vis, 0.6f + 0.4f * drone_vis);
-        {                                        /* far hills and a small castle, as in the corner of any miniature */
-            f32 fl = 2.5f * sin_turns(t * 0.9f) * (0.4f + pagel), w0 = 178.0f, w1 = 224.0f, wy = 203.0f, tri[6];
-            g_arc(70.0f, gy + 46.0f, 60.0f, 0.57f, 0.93f, 1.0f, 0.45f);
-            g_arc(150.0f, gy + 70.0f, 86.0f, 0.6f, 0.86f, 1.0f, 0.4f);
-            g_mode(G_PAINT);                     /* (the hills stop at the ground) */
-            g_rect(0.0f, gy + 5.0f, 240.0f, 240.0f - gy - 5.0f, 0.0f);
-            g_mode(G_MAX);
-            g_line(w0, wy, w1, wy, 1.2f, 0.85f);
-            g_line(w0, wy, w0, gy + 2.0f, 1.2f, 0.85f); g_line(w1, wy, w1, gy + 2.0f, 1.2f, 0.85f);
-            for (i = 0; i < 6; i++)
-                g_rect(w0 + 5.0f + (f32)i * 7.0f, wy - 3.0f, 3.5f, 3.0f, 0.85f);
-            for (i = 0; i < 2; i++) {
-                f32 tx = i ? w1 - 5.0f : w0 + 5.0f, ty = 190.0f - (f32)i * 5.0f;
-                g_rect(tx - 5.0f, ty, 10.0f, wy - ty, 0.0f);
-                g_line(tx - 5.0f, ty, tx - 5.0f, wy, 1.2f, 0.9f); g_line(tx + 5.0f, ty, tx + 5.0f, wy, 1.2f, 0.9f);
-                tri[0] = tx - 7.0f; tri[1] = ty; tri[2] = tx + 7.0f; tri[3] = ty; tri[4] = tx; tri[5] = ty - 10.0f;
-                g_fill(tri, 3, 0.9f);
-                g_line(tx, ty - 10.0f, tx, ty - 17.0f, 1.0f, 0.9f);
-                g_line(tx, ty - 17.0f, tx + 6.0f, ty - 15.5f + fl, 1.0f, 0.9f);
-                g_line(tx, ty - 14.0f, tx + 6.0f, ty - 15.5f + fl, 1.0f, 0.9f);
-                g_rect(tx - 1.0f, ty + 4.0f, 2.0f, 4.0f, 0.8f);
-            }
-            g_arc(201.0f, gy + 2.0f, 6.0f, 0.5f, 1.0f, 1.2f, 0.85f);
-            g_line(195.0f, gy + 2.0f, 195.0f, gy - 1.0f, 1.2f, 0.85f); g_line(207.0f, gy + 2.0f, 207.0f, gy - 1.0f, 1.2f, 0.85f);
-        }
-        creature(algo % 3, gy, vis, pagel);
-        for (i = 0; i < 5; i++) {                /* tufts */
-            f32 tx = 30.0f + (f32)i * 44.0f + 9.0f * hsh((uint32_t)i + 77u);
-            g_line(tx, gy + 1.0f, tx - 2.0f, gy - 4.0f, 1.0f, 0.6f);
-            g_line(tx, gy + 1.0f, tx + 2.5f, gy - 5.0f, 1.0f, 0.6f);
-        }
+    /* A red-letter initial and a little moon above the book. */
+    g_ring(47.0f,45.0f,18.0f+3.0f*level,2.0f,0.9f);
+    g_disc(47.0f,45.0f,9.0f,0.9f);
+    g_mode(G_PAINT);
+    g_disc(190.0f,47.0f,15.0f,0.0f);
+    g_mode(G_MAX);
+    g_disc(184.0f,43.0f,14.0f,0.85f);
+    for(i=0;i<6;i++) {
+        a=(f32)i/6.0f+t*0.025f;
+        x=120.0f+83.0f*cos_turns(a);
+        y=55.0f+25.0f*sin_turns(a);
+        g_disc(x,y,1.2f+2.0f*level*(0.5f+0.5f*sin_turns(a+t)),0.75f);
     }
-
-    /* AGE: flakes gone from the page, foxing left on it */
-    if (age > 0.03f) {
-        int n = (int)(age * age * 60.0f) + (int)(age * 10.0f);
-        g_mode(G_PAINT);
-        for (i = 0; i < n; i++) {
-            f32 fx = hsh((uint32_t)i * 3u + 11u) * 240.0f, fy = hsh((uint32_t)i * 3u + 12u) * 240.0f, fr = 1.0f + 5.0f * hsh((uint32_t)i * 3u + 13u) * age;
-            g_disc(fx, fy, fr, 0.0f);
-            if (i % 3 == 0)
-                g_line(fx, fy, fx + 14.0f * (hsh((uint32_t)i + 90u) - 0.5f), fy + 12.0f, 1.0f, 0.0f);
-        }
-        g_mode(G_MAX);
-        for (i = 0; i < n / 2; i++)
-            g_ring(hsh((uint32_t)i * 5u + 31u) * 240.0f, hsh((uint32_t)i * 5u + 32u) * 240.0f, 1.5f + 3.0f * hsh((uint32_t)i + 55u), 1.0f, 0.22f);
-    }
+    g_line(20.0f,222.0f,220.0f,222.0f,1.0f,0.4f);
     g_dim(1.0f);
 }
 
