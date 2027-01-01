@@ -1123,21 +1123,34 @@ SMALL void h1_control_set(int enc, int v)
 }
 
 /* ---- palette ---------------------------------------------------------------------------- */
+/* EASEL's colour language: deep instrument-blue shadows, a cool blue body, a restrained
+ * vermilion midtone and warm paper highlights. The drawing API remains luminance-based,
+ * so every existing instrument gets the same coherent palette without changing its art. */
 static APART void build_palette(void)
 {
-    const uint8_t *ink = st.ink[st.inst];
+    static const uint8_t stop[4][3] = {
+        {10, 22, 34}, {39, 91, 119}, {174, 83, 65}, {246, 235, 205}
+    };
     f32 bright = (f32)st.glo[3] * 0.01f;
     int i;
-    if (pal_key[0] == ink[0] && pal_key[1] == ink[1] && pal_key[2] == ink[2] && pal_key[3] == st.glo[3] && pal_key[4])
+    if (pal_key[3] == st.glo[3] && pal_key[4])
         return;
-    pal_key[0] = ink[0]; pal_key[1] = ink[1]; pal_key[2] = ink[2]; pal_key[3] = st.glo[3]; pal_key[4] = 1;
+    pal_key[0] = pal_key[1] = pal_key[2] = 0;
+    pal_key[3] = st.glo[3];
+    pal_key[4] = 1;
     for (i = 0; i < 256; i++) {
         f32 x = (f32)i * (1.0f / 255.0f);
-        f32 v = lerpf(x, sqrtfx(x), 0.3f) * bright;          /* a little lift so thin strokes hold up */
-        uint32_t r = (uint32_t)((f32)ink[0] * v * (31.0f / 255.0f) + 0.5f);
-        uint32_t g = (uint32_t)((f32)ink[1] * v * (63.0f / 255.0f) + 0.5f);
-        uint32_t b = (uint32_t)((f32)ink[2] * v * (31.0f / 255.0f) + 0.5f);
-        pal[i] = (uint16_t)((r << 11) | (g << 5) | b);
+        f32 v = lerpf(x, sqrtfx(x), 0.3f) * bright;
+        f32 p = v * 3.0f;
+        int k = (int)p;
+        f32 t;
+        uint32_t r, g, b;
+        if (k > 2) k = 2;
+        t = p - (f32)k;
+        r = (uint32_t)(lerpf((f32)stop[k][0], (f32)stop[k + 1][0], t) + 0.5f);
+        g = (uint32_t)(lerpf((f32)stop[k][1], (f32)stop[k + 1][1], t) + 0.5f);
+        b = (uint32_t)(lerpf((f32)stop[k][2], (f32)stop[k + 1][2], t) + 0.5f);
+        pal[i] = (uint16_t)(((r * 31u / 255u) << 11) | ((g * 63u / 255u) << 5) | (b * 31u / 255u));
     }
     force_full = 1;
 }
