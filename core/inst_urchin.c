@@ -204,134 +204,43 @@ static APART void eyes(int count, f32 sc, const Vis *vis)
 
 static SMALL void urchin_draw(const Vis *vis)
 {
-    f32 dt = vis->dt, x = vis->k[0] * 4.999f, mlo, mfr, I, A, R0, fz = vis->k[2] * vis->k[2], tail = vis->k[3], mt;
-    f32 lvl = 0.0f, tx = 0.0f, ty = 0.0f;
-    int i, j, nest;
-
-    if (!cs_ready) {
-        for (i = 0; i < UN; i++) {
-            cs_tab[i][0] = cos_turns((f32)i / (f32)UN);
-            cs_tab[i][1] = sin_turns((f32)i / (f32)UN);
-        }
-        cs_ready = 1;
+    f32 t = vis->t, depth = vis->k[1], fuzz = vis->k[2], tail = vis->k[3];
+    f32 beat = 0.5f + 0.5f * sin_turns(t * (0.18f + 0.25f * depth));
+    f32 outer = 49.0f + 7.0f * beat + 9.0f * fuzz;
+    int i;
+    /* A bold, screen-printed sea urchin: ink disc, radial cut-paper spines and two tiny eyes. */
+    g_rect(18.0f, 39.0f, 204.0f, 162.0f, 0.94f);
+    g_rect(18.0f, 39.0f, 204.0f, 5.0f, 0.24f);
+    g_rect(18.0f, 196.0f, 204.0f, 5.0f, 0.24f);
+    g_text(34.0f, 32.0f, "URCHIN / SPINY STUDY", 8.0f, 1.0f, 0.95f, 0);
+    g_text(34.0f, 214.0f, "FM  -  12 PITCHES", 7.0f, 1.0f, 0.85f, 0);
+    g_ring(120.0f, 120.0f, 76.0f, 1.0f, 0.25f);
+    for (i = 0; i < 24; i++) {
+        f32 a = (f32)i / 24.0f + t * (0.006f + 0.012f * fuzz);
+        f32 x0 = 120.0f + cos_turns(a) * (outer - 4.0f);
+        f32 y0 = 120.0f + sin_turns(a) * (outer - 4.0f);
+        f32 x1 = 120.0f + cos_turns(a) * (outer + 13.0f + 10.0f * depth);
+        f32 y1 = 120.0f + sin_turns(a) * (outer + 13.0f + 10.0f * depth);
+        f32 side = 5.0f + 3.0f * fuzz;
+        f32 q[6] = {x0 - sin_turns(a) * side, y0 + cos_turns(a) * side,
+                    x1, y1,
+                    x0 + sin_turns(a) * side, y0 - cos_turns(a) * side};
+        g_fill(q, 3, 0.88f);
+        g_line(x0, y0, x1, y1, 1.0f, 0.18f);
     }
-    if (vis->fresh) {
-        seen = vis->notes;
-        kick = kickv = rotv = lev = 0.0f;
-        since = 9.0f;
-        for (i = 0; i < NECHO; i++)
-            echo[i].life = 0.0f;
-        for (i = 0; i < 12; i++)
-            bump[i] = 0.0f;
+    g_disc(120.0f, 120.0f, outer, 0.22f);
+    g_disc(120.0f, 120.0f, outer - 5.0f, 0.82f);
+    g_ellipse(108.0f, 116.0f, 7.0f, 10.0f, 0.0f, 0.98f);
+    g_ellipse(132.0f, 116.0f, 7.0f, 10.0f, 0.0f, 0.98f);
+    g_disc(108.0f + 2.0f * vis->k[0], 116.0f, 2.2f, 0.12f);
+    g_disc(132.0f + 2.0f * vis->k[0], 116.0f, 2.2f, 0.12f);
+    g_arc(120.0f, 130.0f, 10.0f + 5.0f * tail, 0.12f, 0.38f, 1.4f, 0.22f);
+    for (i = 0; i < 12; i++) {
+        f32 a = (f32)i / 12.0f;
+        f32 x = 120.0f + 87.0f * cos_turns(a);
+        f32 y = 120.0f + 65.0f * sin_turns(a);
+        g_disc(x, y, 1.8f + 1.2f * beat, 0.65f);
     }
-
-    /* the voices: each pushes the spine of its pitch class */
-    {
-        f32 want[12] = {0};
-        for (i = 0; i < NVOICE; i++)
-            if (vis->v[i].on) {
-                int pc = ((int)(vis->v[i].pitch + 0.5f) % 12 + 12) % 12;
-                f32 e = vis->v[i].env * (vis->v[i].gate ? 1.0f : 0.6f);
-                if (e > want[pc]) want[pc] = e;
-                if (vis->v[i].env > lvl) lvl = vis->v[i].env;
-            }
-        for (i = 0; i < 12; i++)
-            bump[i] += (want[i] - bump[i]) * minf(1.0f, dt * (want[i] > bump[i] ? 40.0f : 9.0f));
-    }
-    lev += (minf(1.0f, vis->level * 3.0f) - lev) * minf(1.0f, dt * 14.0f);
-    since += dt;
-
-    if (vis->notes != seen) {                    /* a new note: pop, spin a little, send an echo out */
-        int pc = ((int)(vis->last_pitch + 0.5f) % 12 + 12) % 12, best = 0;
-        seen = vis->notes;
-        since = 0.0f;
-        kickv += 2.6f;
-        spin_dir = -spin_dir;
-        rotv += (f32)spin_dir * 0.1f;
-        for (i = 1; i < NECHO; i++)
-            if (echo[i].life < echo[best].life)
-                best = i;
-        echo[best].s = 1.0f;
-        echo[best].life = 1.0f;
-        echo[best].rot = 0.0f;
-        tx = cos_turns((f32)pc / 12.0f - 0.25f);
-        ty = sin_turns((f32)pc / 12.0f - 0.25f);
-        lookv[0] += tx * 20.0f;
-        lookv[1] += ty * 20.0f;
-    }
-    if (since < 1.6f) {
-        int pc = ((int)(vis->last_pitch + 0.5f) % 12 + 12) % 12;
-        tx = 0.9f * cos_turns((f32)pc / 12.0f - 0.25f);
-        ty = 0.9f * sin_turns((f32)pc / 12.0f - 0.25f);
-    } else {
-        tx = 0.45f * sin_turns(vis->t * 0.11f);
-        ty = 0.3f * sin_turns(vis->t * 0.17f + 0.2f);
-    }
-    spring_z(&look[0], &lookv[0], tx, 13.0f, 0.6f, dt);
-    spring_z(&look[1], &lookv[1], ty, 13.0f, 0.6f, dt);
-    spring_z(&kick, &kickv, 0.0f, 20.0f, 0.3f, dt);
-    rotv -= rotv * minf(1.0f, dt * 2.0f);
-    rot = fractf(rot + dt * (0.012f + rotv));
-    phase2 = fractf(phase2 + dt * (0.05f + 0.25f * lev));
-    blink -= dt;
-    if (blink < -0.11f)
-        blink = 1.4f + 3.0f * rng_f(vis->rng);
-
-    /* the outline */
-    mlo = (f32)((int)x + 1);
-    mfr = smooth01(x - (f32)(int)x);
-    I = 0.07f + vis->k[1] * (0.22f + 0.3f * lev);
-    A = 7.0f + 17.0f * vis->k[1] + 20.0f * lev;
-    R0 = (58.0f + 3.0f * sin_turns(vis->t * 0.31f)) * (1.0f + 0.16f * kick);
-    mt = smooth01(vis->algo_t);
-    for (i = 0; i < UN; i++) {
-        f32 th = (f32)i / (f32)UN, p = spine(vis->algo, th, mlo, mfr, I, vis->t), r;
-        if (mt < 1.0f)
-            p = lerpf(spine(vis->algo_prev, th, mlo, mfr, I, vis->t), p, mt);
-        r = R0 + A * p;
-        if (fz > 0.001f)
-            r += fz * (5.0f + 9.0f * lev) * sin_turns(31.0f * th + vis->t * 3.3f) * sin_turns(17.0f * th - vis->t * 2.1f)
-                 + fz * 3.0f * sin_turns(53.0f * th + vis->t * 7.0f);
-        rad[i] = r;
-    }
-    /* the pitch spines stay put on the screen while the body turns under them */
-    for (j = 0; j < 12; j++)
-        if (bump[j] > 0.01f) {
-            f32 cf = fractf((f32)j / 12.0f - 0.25f - rot + 2.0f) * (f32)UN;
-            int c = (int)cf;
-            for (i = -8; i <= 9; i++) {
-                f32 u = 1.0f - absf((f32)(c + i) - cf) / 8.0f;
-                if (u > 0.0f)
-                    rad[((c + i) % UN + UN) % UN] += bump[j] * 34.0f * u * u * u;
-            }
-        }
-
-    /* echoes travelling out to the bezel and past it */
-    for (i = 0; i < NECHO; i++) {
-        if (echo[i].life <= 0.0f)
-            continue;
-        echo[i].s += dt * (0.55f + 0.5f * echo[i].s);
-        echo[i].rot += dt * 0.03f;
-        echo[i].life -= dt / (0.3f + 2.4f * tail);
-        if (echo[i].s > 3.2f)
-            echo[i].life = 0.0f;
-        if (echo[i].life > 0.0f)
-            outline(echo[i].s, rot - echo[i].rot, 1, 2.0f, 0.75f * echo[i].life * sqrtfx(echo[i].life));
-    }
-    /* TAIL: copies nested inside, each a little behind the last */
-    nest = (int)(tail * 4.0f) + 1;
-    for (j = 1; j <= nest && j <= 4; j++) {
-        f32 a = sat(tail * 4.0f - (f32)(j - 1)) * (0.55f - 0.1f * (f32)j);
-        if (a > 0.02f)
-            outline(1.0f - 0.14f * (f32)j, rot - 0.012f * (f32)j * (1.0f + 2.0f * sin_turns(vis->t * 0.09f)), 2, 1.6f, a);
-    }
-    outline(1.0f, rot, 1, 3.0f, 1.0f);
-
-
-    if (mt < 0.5f)
-        eyes(EYES[vis->algo_prev], 1.0f - 2.0f * mt + 0.0f * lvl, vis);
-    else
-        eyes(EYES[vis->algo], ease_out(2.0f * mt - 1.0f) * (1.0f + 0.1f * kick), vis);
 }
 
 const InstDef inst_urchin = {
