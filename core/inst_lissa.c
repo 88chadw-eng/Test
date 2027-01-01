@@ -75,7 +75,6 @@ static SMALL void lissa_draw(const Vis *vis)
     /* The two oscillator paths are drawn as interlocking printed ribbons. */
     for (i = 0; i < 48; i++) {
         f32 u = (f32)i / 47.0f;
-        f32 a = u * 6.2831853f;
         path[i * 2] = 120.0f + spread * sin_turns(u);
         path[i * 2 + 1] = 120.0f + (spread * 0.72f) * sin_turns(twist * u + phase * 0.15915494f);
     }
