@@ -29,7 +29,7 @@ static inline uint32_t h1_art4_pixel_bytes(const H1Art4 *art)
     return (pixels + 1u) >> 1;
 }
 
-/* Return one palette index. Out-of-range coordinates are transparent (index 0). */
+/* Return one palette index. Out-of-range coordinates return palette index zero. */
 static inline uint8_t h1_art4_index(const H1Art4 *art, uint16_t x, uint16_t y)
 {
     uint32_t p;
@@ -59,4 +59,32 @@ static inline uint16_t h1_art4_colour(const H1Art4 *art, uint8_t index)
 static inline uint16_t h1_art4_pixel(const H1Art4 *art, uint16_t x, uint16_t y)
 {
     return h1_art4_colour(art, h1_art4_index(art, x, y));
+}
+
+/* Copy an artwork image into an RGB565 framebuffer, clipping at its edges.
+ * The artwork is opaque: palette index zero is a real colour, not a mask.
+ * dst_stride is measured in uint16_t pixels; dx/dy may be negative.
+ * Returns the number of pixels written. */
+static inline uint32_t h1_art4_blit(uint16_t *dst, uint16_t dst_width,
+                                    uint16_t dst_height, uint16_t dst_stride,
+                                    const H1Art4 *art, int16_t dx, int16_t dy)
+{
+    uint32_t written = 0;
+    uint16_t sy, sx;
+    if (!dst || !art || !art->bytes || dst_stride < dst_width)
+        return 0;
+    for (sy = 0; sy < art->height; sy++) {
+        int32_t y = (int32_t)dy + (int32_t)sy;
+        if (y < 0 || y >= dst_height)
+            continue;
+        for (sx = 0; sx < art->width; sx++) {
+            int32_t x = (int32_t)dx + (int32_t)sx;
+            if (x < 0 || x >= dst_width)
+                continue;
+            dst[(uint32_t)y * dst_stride + (uint32_t)x] =
+                h1_art4_pixel(art, sx, sy);
+            written++;
+        }
+    }
+    return written;
 }
