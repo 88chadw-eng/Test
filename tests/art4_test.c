@@ -30,6 +30,16 @@ int main(void)
         assert(screen[0] == 0x07e0);
         assert(screen[1] == 0x001f);
     }
+    {
+        /* A panel dirty rectangle beginning one pixel into the artwork. */
+        uint16_t band[4] = {0x1234, 0x1234, 0x1234, 0x1234};
+        assert(h1_art4_blit_rect(band, 2, 2, 2, &art, 0, 0, 1, 0) == 2);
+        assert(band[0] == 0x001f);
+        assert(band[1] == 0x0000);
+        assert(band[2] == 0x1234);
+        assert(band[3] == 0x1234);
+    }
+    assert(h1_art4_blit_rect(0, 2, 2, 2, &art, 0, 0, 0, 0) == 0);
     assert(h1_art4_blit(0, 3, 2, 3, &art, 0, 0) == 0);
     assert(h1_art4_pixel_bytes(0) == 0);
     assert(h1_art4_index(0, 0, 0) == 0);
