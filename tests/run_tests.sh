@@ -19,9 +19,9 @@ rm -f "$out/export.syx"
 python3 tools/h1_loop_mid.py "$out/export.syx" "$out/export.mid" > "$out/export.txt"
 cat "$out/export.txt"
 grep -q "h1 loop: 51 notes, 3 tracks" "$out/export.txt"
-# stems (USB audio's channels 3..10): three layers and the instrument in hand, each on its own pair, adding up to the master
+# USB audio: stereo master in this BLE build; keep the ten-channel stem check for stem-enabled builds
 "$out/h1_host" tests/stems.txt "$out"
-python3 tools/h1_stems.py "$out/stems.wav" --check
+python3 tools/h1_stems.py "$out/stems.wav" --check-stereo
 # (that build has the second core, as the firmware does: the simulator runs its jobs at once, in order)
 # and the build without it: the same script
 FM1B_CPU2=0 ./build.sh --host
