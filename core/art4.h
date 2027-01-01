@@ -22,7 +22,10 @@ typedef struct H1Art4 {
 /* Number of bytes occupied by the packed pixel plane. */
 static inline uint32_t h1_art4_pixel_bytes(const H1Art4 *art)
 {
-    uint32_t pixels = (uint32_t)art->width * (uint32_t)art->height;
+    uint32_t pixels;
+    if (!art)
+        return 0;
+    pixels = (uint32_t)art->width * (uint32_t)art->height;
     return (pixels + 1u) >> 1;
 }
 
