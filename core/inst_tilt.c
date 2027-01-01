@@ -957,24 +957,40 @@ SMALL static const uint8_t *walls(const uint8_t *wp, int keep)
 
 SMALL static void tilt_draw(const Vis *vis)
 {
-    f32 t=vis->t, tune=vis->k[0], decay=vis->k[1], bounce=vis->k[2], bits=vis->k[3];
-    f32 lean=0.12f*sin_turns(t*0.11f)+0.24f*(bounce-0.5f), pulse=0.5f+0.5f*sin_turns(t*0.23f);
-    f32 x=120.0f+lean*75.0f, y, w;
+    f32 dt=vis->dt, t=vis->t, tune=vis->k[0], decay=vis->k[1], bounce=vis->k[2], bits=vis->k[3];
+    f32 lean, pulse=0.5f+0.5f*sin_turns(t*0.23f), x, y, w;
     int i;
-    /* A precarious cut-paper tower on a small island. */
-    g_dim(1.0f);
+    /* Keep the instrument's note/hammer state independent of its compact artwork. */
+    if (vis->fresh) {
+        for (i=0;i<(int)sizeof M;i++) ((uint8_t *)&M)[i]=0;
+        for (i=0;i<NVOICE;i++) seen_serial[i]=vis->v[i].serial;
+    }
+    for (i=0;i<NVOICE;i++)
+        if (vis->v[i].serial != seen_serial[i]) {
+            f32 heat=M.heat;
+            seen_serial[i]=vis->v[i].serial;
+            hit(vis->v[i].note % 12,(f32)vis->v[i].vel*(1.0f/127.0f),vis->rng);
+            if (vis->v[i].seq) M.heat=heat;
+        }
+    M.heat=maxf(0.0f,M.heat-M.heat*0.9f*dt);
+    if (M.tilt>0.0f) M.tilt-=dt;
+    else if (M.heat>24.0f && EGGS_ON) {
+        M.tilt=1.5f;
+        M.heat=0.0f;
+        eng_cue(CUE_TILT);
+    }
+    lean=0.12f*sin_turns(t*0.11f)+0.24f*(bounce-0.5f)+0.08f*M.heat*(1.0f/24.0f);
+    x=120.0f+lean*75.0f;
     g_line(22.0f,211.0f,218.0f,211.0f,2.0f,0.75f);
     g_arc(120.0f,215.0f,92.0f,0.05f,0.95f,1.5f,0.55f);
     for(i=0;i<6;i++) {
-        y=184.0f-(f32)i*23.0f;
-        w=48.0f-(f32)i*5.0f;
+        y=184.0f-(f32)i*23.0f; w=48.0f-(f32)i*5.0f;
         g_line(x-w,y,x+w,y,3.0f,0.9f);
         g_line(x-w,y,x-w+4.0f,y-19.0f,2.0f,0.75f);
         g_line(x+w,y,x+w-4.0f,y-19.0f,2.0f,0.75f);
         g_line(x-w+4.0f,y-19.0f,x+w-4.0f,y-19.0f,2.0f,0.8f);
         if(i&1) g_disc(x,y-10.0f,2.0f+2.0f*pulse,0.85f);
     }
-    /* A tilted roof and a bright warning pennant. */
     {
         f32 p[6]={x-30.0f,46.0f,x+34.0f+lean*18.0f,46.0f,x+lean*35.0f,20.0f};
         g_fill(p,3,0.9f);
@@ -987,7 +1003,7 @@ SMALL static void tilt_draw(const Vis *vis)
         g_disc(120.0f+88.0f*cos_turns(a),112.0f+75.0f*sin_turns(a),1.0f+2.0f*bits*(0.5f+0.5f*sin_turns(a+t)),0.6f);
     }
     g_ring(x,106.0f,7.0f+5.0f*decay,1.0f,0.45f+0.5f*tune);
-    g_dim(1.0f);
+    if (M.tilt>0.0f) g_ring(x,106.0f,18.0f+24.0f*(1.5f-M.tilt),2.0f,0.9f);
 }
 
 const InstDef inst_tilt = {
