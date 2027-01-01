@@ -1156,29 +1156,39 @@ static APART void build_palette(void)
 }
 
 /* ---- EASEL panel language ---------------------------------------------------------------
- * A quiet instrument-panel frame: a header rail, patch sockets down the sides and a lower
- * rail. The instrument drawing remains the visual centre; these marks use the existing palette. */
+ * A stronger Music Easel-inspired fascia: blue nameplate, vermilion signal rule and paired
+ * patch bays. Drawn beneath the instrument art so the animated voice remains the focal point. */
 static void draw_easel_panel(void)
 {
     int i;
-    f32 pulse = 0.45f + 0.08f * sin_turns(tsec * 0.08f);
+    f32 pulse = 0.42f + 0.12f * sin_turns(tsec * 0.08f);
     g_mode(G_MAX);
     g_dim(1.0f);
-    g_rect(0.0f, 0.0f, 240.0f, 2.0f, 0.18f);
-    g_rect(0.0f, 32.0f, 240.0f, 1.0f, 0.22f);
-    g_rect(0.0f, 226.0f, 240.0f, 2.0f, 0.20f);
-    g_line(8.0f, 34.0f, 8.0f, 224.0f, 1.0f, 0.16f);
-    g_line(232.0f, 34.0f, 232.0f, 224.0f, 1.0f, 0.16f);
+    /* Deep-blue header and the narrow vermilion rule make the identity unmistakable. */
+    g_rect(0.0f, 0.0f, 240.0f, 27.0f, 0.34f);
+    g_rect(0.0f, 26.0f, 240.0f, 3.0f, 0.67f);
+    g_text(14.0f, 14.0f, "EASEL-1  /  FIELD INSTRUMENT", 8.0f, 1.2f, 1.0f, 0);
+    g_text(226.0f, 14.0f, "01", 8.0f, 1.0f, 1.0f, 2);
+    /* Cream-coloured side rails and engraved bay dividers. */
+    g_rect(0.0f, 29.0f, 12.0f, 195.0f, 0.92f);
+    g_rect(228.0f, 29.0f, 12.0f, 195.0f, 0.92f);
+    g_line(13.0f, 32.0f, 13.0f, 224.0f, 1.0f, 0.24f);
+    g_line(227.0f, 32.0f, 227.0f, 224.0f, 1.0f, 0.24f);
     for (i = 0; i < 5; i++) {
         f32 y = 48.0f + (f32)i * 39.0f;
-        g_ring(8.0f, y, 3.2f, 1.0f, pulse);
-        g_disc(8.0f, y, 1.0f, 0.18f);
-        g_ring(232.0f, y, 3.2f, 1.0f, pulse);
-        g_disc(232.0f, y, 1.0f, 0.18f);
+        g_ring(6.0f, y, 3.4f, 1.0f, pulse);
+        g_disc(6.0f, y, 1.0f, 0.12f);
+        g_ring(234.0f, y, 3.4f, 1.0f, pulse);
+        g_disc(234.0f, y, 1.0f, 0.12f);
     }
-    g_text(14.0f, 15.0f, "EASEL / FIELD INSTRUMENT", 8.0f, 1.0f, 0.42f, 0);
-    g_text(226.0f, 15.0f, "01", 8.0f, 1.0f, 0.42f, 2);
-    g_line(14.0f, 234.0f, 226.0f, 234.0f, 1.0f, 0.18f);
+    /* Lower rail echoes the Easel keyboard's alternating white and red keys. */
+    g_rect(0.0f, 226.0f, 240.0f, 14.0f, 0.92f);
+    for (i = 0; i < 12; i++) {
+        f32 x = 14.0f + (f32)i * 18.0f;
+        g_rect(x, 228.0f, 16.0f, 9.0f, (i == 0 || i == 3 || i == 6 || i == 9) ? 0.67f : 1.0f);
+        g_line(x, 228.0f, x, 237.0f, 1.0f, 0.20f);
+    }
+    g_line(14.0f, 239.0f, 226.0f, 239.0f, 1.0f, 0.18f);
 }
 
 /* ---- drawing ---------------------------------------------------------------------------- */
