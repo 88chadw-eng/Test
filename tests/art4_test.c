@@ -20,7 +20,18 @@ int main(void)
     assert(h1_art4_colour(&art, 0) == 0xf800); /* palette entry 0: red */
     assert(h1_art4_pixel(&art, 0, 0) == 0x07e0);
     assert(h1_art4_pixel(&art, 2, 0) == 0x0000); /* unset entry 15 is black */
-    {\n        uint16_t screen[6] = {0};\n        assert(h1_art4_blit(screen, 3, 2, 3, &art, -1, 1) == 2);\n        assert(screen[3] == 0x001f);\n        assert(screen[4] == 0x0000);\n        assert(screen[0] == 0);\n        assert(h1_art4_blit(screen, 3, 2, 3, &art, 0, 0) == 3);\n        assert(screen[0] == 0x07e0);\n        assert(screen[1] == 0x001f);\n    }\n    assert(h1_art4_blit(0, 3, 2, 3, &art, 0, 0) == 0);\n    assert(h1_art4_pixel_bytes(0) == 0);
+    {
+        uint16_t screen[6] = {0};
+        assert(h1_art4_blit(screen, 3, 2, 3, &art, -1, 1) == 2);
+        assert(screen[3] == 0x001f);
+        assert(screen[4] == 0x0000);
+        assert(screen[0] == 0);
+        assert(h1_art4_blit(screen, 3, 2, 3, &art, 0, 0) == 3);
+        assert(screen[0] == 0x07e0);
+        assert(screen[1] == 0x001f);
+    }
+    assert(h1_art4_blit(0, 3, 2, 3, &art, 0, 0) == 0);
+    assert(h1_art4_pixel_bytes(0) == 0);
     assert(h1_art4_index(0, 0, 0) == 0);
     assert(h1_art4_colour(0, 0) == 0);
     return 0;
