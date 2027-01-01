@@ -88,3 +88,32 @@ static inline uint32_t h1_art4_blit(uint16_t *dst, uint16_t dst_width,
     }
     return written;
 }
+
+/* Composite only the intersection of an artwork image and a screen rectangle.
+ * The destination is the rectangle-sized RGB565 band (stride in pixels); screen_x/y
+ * locate its top-left on the full screen. This lets slow panels retain H1's dirty
+ * rectangle transfer without needing a second full-screen colour buffer. */
+static inline uint32_t h1_art4_blit_rect(uint16_t *dst, uint16_t rect_width,
+                                         uint16_t rect_height, uint16_t dst_stride,
+                                         const H1Art4 *art, int16_t art_x, int16_t art_y,
+                                         int16_t screen_x, int16_t screen_y)
+{
+    uint32_t written = 0;
+    uint16_t y, x;
+    if (!dst || !art || !art->bytes || dst_stride < rect_width)
+        return 0;
+    for (y = 0; y < rect_height; y++) {
+        int32_t ay = (int32_t)screen_y + y - (int32_t)art_y;
+        if (ay < 0 || ay >= art->height)
+            continue;
+        for (x = 0; x < rect_width; x++) {
+            int32_t ax = (int32_t)screen_x + x - (int32_t)art_x;
+            if (ax < 0 || ax >= art->width)
+                continue;
+            dst[(uint32_t)y * dst_stride + x] =
+                h1_art4_pixel(art, (uint16_t)ax, (uint16_t)ay);
+            written++;
+        }
+    }
+    return written;
+}
