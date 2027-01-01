@@ -74,6 +74,26 @@ jobs:
           echo "AC79_SDK=$HOME/fw-AC79_AIoT_SDK" >> "$GITHUB_ENV"
       - name: Build the firmware (a development build)
         run: ./build.sh
+      # Keep the linker outputs even when build.sh rejects an oversized app image.
+      - name: List firmware outputs for size diagnostics
+        if: always()
+        run: |
+          if [ -d app/build ]; then
+            find app/build -maxdepth 1 -type f -printf '%f %s bytes\\n' | sort
+          else
+            echo "app/build was not created"
+          fi
+      - name: Preserve firmware diagnostics after a failed size check
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: easel-firmware-diagnostics
+          path: |
+            app/build/h1.elf
+            app/build/h1.bin
+            app/build/h1.dis
+            app/build/*.map
+          if-no-files-found: warn
       # for reading a crash record: its pc and rets are addresses in this table
       - name: Hashes, and where every function is
         run: |
