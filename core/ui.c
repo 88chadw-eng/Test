@@ -157,7 +157,7 @@ static uint8_t btn_fired[H1_NBTN];
 static uint16_t pal[256];
 static uint8_t pal_key[5];
 static uint8_t pal_inst = 255;
-static const H1Art4 cozy_art = {cozy_art_data, 196, 128};
+static const H1Art4 cozy_art = {cozy_art_data, 160, 104};
 static uint32_t prev_w[FB_W * FB_H / 4] H1_POOL;   /* what the panel shows now; words, as the framebuffer is */
 #define prev_fb ((uint8_t *)prev_w)
 static int force_full = 1;
@@ -1540,9 +1540,9 @@ static void draw_cozy_art(void)
 {
     int x, y;
     for (y = 0; y < 139; y++) {
-        uint16_t sy = (uint16_t)((y * 128) / 139);
+        uint16_t sy = (uint16_t)((y * 104) / 139);
         for (x = 0; x < 212; x++) {
-            uint16_t sx = (uint16_t)((x * 196) / 212);
+            uint16_t sx = (uint16_t)((x * 160) / 212);
             g_fb[(43 + y) * FB_W + 14 + x] = h1_art4_index(&cozy_art, sx, sy);
         }
     }
@@ -1612,10 +1612,11 @@ void ui_frame(uint32_t now_ms)
         g_dim(name_t < 0.55f ? 0.3f : 0.3f + 0.7f * smooth01((name_t - 0.55f) / 0.4f));
         if (opt[OPT_ANIM])                       /* SETUP ANIM OFF: no picture, the name and the algorithm still */
             draw_still();
-        else if (st.inst == 0)
-            draw_cozy_art();
-        else
+        else {
             insts[st.inst]->draw(&vis);
+            if (st.inst == 0)
+                draw_cozy_art();
+        }
         g_dim(1.0f);
         g_mode(G_MAX);
         g_origin(0.0f, 0.0f);
