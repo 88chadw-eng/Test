@@ -583,6 +583,7 @@ static SMALL void koi_draw(const Vis *vis)
     if (sink > 0.02f)
         g_ellipse(120.0f, 120.0f, 72.0f, 48.0f, 0.0f, 0.10f + 0.22f * sink);
     g_disc(120.0f, 120.0f, 2.0f + 5.0f * lev, 0.75f);
+    frog_run(vis); /* retain KOI's five-note frog interaction */
 }
 
 const InstDef inst_koi = {
