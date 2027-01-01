@@ -1167,8 +1167,13 @@ static void draw_easel_panel(void)
     /* Deep-blue header and the narrow vermilion rule make the identity unmistakable. */
     g_rect(0.0f, 0.0f, 240.0f, 27.0f, 0.34f);
     g_rect(0.0f, 26.0f, 240.0f, 3.0f, 0.67f);
-    g_text(14.0f, 14.0f, "EASEL-1  /  FIELD INSTRUMENT", 8.0f, 1.2f, 1.0f, 0);
-    g_text(226.0f, 14.0f, "01", 8.0f, 1.0f, 1.0f, 2);
+    {
+        char id[8];
+        g_text(14.0f, 14.0f, "EASEL-1  /", 8.0f, 1.2f, 1.0f, 0);
+        g_text(65.0f, 14.0f, insts[st.inst]->name, 8.0f, 1.2f, 1.0f, 0);
+        put_i(id, st.inst + 1);
+        g_text(226.0f, 14.0f, id, 8.0f, 1.0f, 1.0f, 2);
+    }
     /* Cream-coloured side rails and engraved bay dividers. */
     g_rect(0.0f, 29.0f, 12.0f, 195.0f, 0.92f);
     g_rect(228.0f, 29.0f, 12.0f, 195.0f, 0.92f);
