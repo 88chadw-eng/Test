@@ -310,7 +310,7 @@ static void part_state(int rounds)
     /* a good state comes back, wherever the buffer sits */
     for (k = 1; k < 4; k++) {
         fresh(0);
-        h1_control_set(H1_ENC_PRESET, 0); /* LISSA is the fresh-install default; make this fixture deterministic. */
+        h1_control_set(H1_ENC_PRESET, 0); /* Start from instrument zero; this test checks absolute preset selection. */
         h1_encoder(H1_ENC_PRESET, 3 + k);
         memcpy(odd + k, h1_state(&size), size);
         fresh(0);
