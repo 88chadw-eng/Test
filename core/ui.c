@@ -23,6 +23,8 @@
  *   OCT- OCT+  octave; both, back to the middle
  */
 #include "internal.h"
+#include "art4.h"
+#include "cozy_art_data.h"
 
 /* ---- pages ------------------------------------------------------------------------------ */
 static const char *const O_ARPMODE[] = {"OFF", "UP", "DOWN", "UPDN", "RAND", "ORDER", "CHORD"};
@@ -154,6 +156,8 @@ static uint8_t btn_fired[H1_NBTN];
 
 static uint16_t pal[256];
 static uint8_t pal_key[5];
+static uint8_t pal_inst = 255;
+static const H1Art4 cozy_art = {cozy_art_data, 240, 157};
 static uint32_t prev_w[FB_W * FB_H / 4] H1_POOL;   /* what the panel shows now; words, as the framebuffer is */
 #define prev_fb ((uint8_t *)prev_w)
 static int force_full = 1;
@@ -1133,11 +1137,12 @@ static APART void build_palette(void)
     };
     f32 bright = (f32)st.glo[3] * 0.01f;
     int i;
-    if (pal_key[3] == st.glo[3] && pal_key[4])
+    if (pal_key[3] == st.glo[3] && pal_key[4] && pal_inst == st.inst)
         return;
     pal_key[0] = pal_key[1] = pal_key[2] = 0;
     pal_key[3] = st.glo[3];
     pal_key[4] = 1;
+    pal_inst = st.inst;
     for (i = 0; i < 256; i++) {
         f32 x = (f32)i * (1.0f / 255.0f);
         f32 v = lerpf(x, sqrtfx(x), 0.3f) * bright;
@@ -1152,6 +1157,10 @@ static APART void build_palette(void)
         b = (uint32_t)(lerpf((f32)stop[k][2], (f32)stop[k + 1][2], t) + 0.5f);
         pal[i] = (uint16_t)(((r * 31u / 255u) << 11) | ((g * 63u / 255u) << 5) | (b * 31u / 255u));
     }
+    /* COZY uses its own original 16-colour screen-print palette. */
+    if (st.inst == 0)
+        for (i = 0; i < 16; i++)
+            pal[i] = h1_art4_colour(&cozy_art, (uint8_t)i);
     force_full = 1;
 }
 
@@ -1524,6 +1533,21 @@ static void draw_easel_intro(void)
     g_dim(1.0f);
 }
 
+/* COZY's original 240x157 illustration, reduced with nearest-neighbour sampling
+ * into the 212x139 clear well between the EASEL panel rails. Palette indices
+ * address the first 16 entries installed by build_palette(). */
+static void draw_cozy_art(void)
+{
+    int x, y;
+    for (y = 0; y < 139; y++) {
+        uint16_t sy = (uint16_t)((y * 157) / 139);
+        for (x = 0; x < 212; x++) {
+            uint16_t sx = (uint16_t)((x * 240) / 212);
+            g_fb[(43 + y) * FB_W + 14 + x] = h1_art4_index(&cozy_art, sx, sy);
+        }
+    }
+}
+
 void ui_frame(uint32_t now_ms)
 {
     f32 dt;
@@ -1588,6 +1612,8 @@ void ui_frame(uint32_t now_ms)
         g_dim(name_t < 0.55f ? 0.3f : 0.3f + 0.7f * smooth01((name_t - 0.55f) / 0.4f));
         if (opt[OPT_ANIM])                       /* SETUP ANIM OFF: no picture, the name and the algorithm still */
             draw_still();
+        else if (st.inst == 0)
+            draw_cozy_art();
         else
             insts[st.inst]->draw(&vis);
         g_dim(1.0f);
