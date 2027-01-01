@@ -8,7 +8,7 @@ static void lissa_block(const Blk *b)
 {
     L.ra = 0.5f + 3.5f * b->k[0];
     L.rb = 1.0f + 5.0f * b->k[0];
-    L.cross = 0.05f + 1.25f * b->k[1] * b->k[1];
+    L.cross = 0.02f + 1.55f * b->k[1] * b->k[1];
     L.weight = 0.2f + 0.6f * b->k[2];
 }
 static void lissa_note(Voice *v, const Blk *b)
@@ -25,7 +25,7 @@ static void lissa_render(Voice *v, const Blk *b, f32 *out, int n)
     f32 f = mtof(v->pitch + b->bend);
     f32 d0 = minf(f * b->isr, 0.42f), d1 = minf(f * L.ra * b->isr, 0.42f), d2 = minf(f * L.rb * b->isr, 0.42f);
     f32 p0=v->ph[0], p1=v->ph[1], p2=v->ph[2];
-    f32 fold=1.0f+5.0f*b->k[1], fuzz=b->k[2], tail=b->k[3];
+    f32 fold=1.0f+6.0f*b->k[2], fuzz=b->k[2], tail=b->k[3];
     f32 amp=v->s[4], lp=v->s[5], lp2=v->s[6], fb=v->s[7], gate=v->env;
     f32 cutoff=180.0f+11200.0f*(gate * sqrtfx(gate))*(0.10f+0.90f*tail);
     f32 alpha=onepole_k(1.0f/(H1_TAU*cutoff),b->sr);
@@ -70,7 +70,7 @@ static SMALL void lissa_draw(const Vis *vis)
 }
 const InstDef inst_lissa = {
     "LISSA", {112, 190, 206},
-    {"RATIO","FOLD","FUZZ","TAIL"},
+    {"RATIO","CROSS","FOLD","LPG"},
     {"LISSA"},
     {{35, 28, 8, 58}, 0, {0, 38, 58, 35}, {0, 55, 0, 0}, {0, 4, 0, 42}, {0, 3, 1, 60}, {0, 0, 0}},
     0.30f, lissa_block, lissa_note, lissa_render, 0, lissa_draw,
