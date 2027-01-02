@@ -7,17 +7,19 @@
 #define BAND_ROWS 20                     /* the core never asks for a taller rectangle */
 static uint16_t band[2][240 * BAND_ROWS] PLAT_POOL;   /* two, so one can go out while the next is filled */
 static uint16_t pal_be[256];             /* the palette as the panel wants it: big-endian */
-static uint16_t pal_seen[2];
+static uint32_t pal_seen;
 static uint32_t band_i;
 
 static void palette_sync(void)
 {
     const uint16_t *pal = h1_palette();
     uint32_t i;
-    if (pal[255] == pal_seen[0] && pal[128] == pal_seen[1])
+    uint32_t sum = pal[128] * 31u + pal[255];
+    for (i = 0; i < 16u; i++)                    /* the pictures replace only the lowest entries */
+        sum = sum * 31u + pal[i];
+    if (sum == pal_seen)
         return;
-    pal_seen[0] = pal[255];
-    pal_seen[1] = pal[128];
+    pal_seen = sum;
     for (i = 0; i < 256u; i++)
         pal_be[i] = (uint16_t)((pal[i] >> 8) | (pal[i] << 8));
 }
