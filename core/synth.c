@@ -16,7 +16,7 @@ uint32_t eng_rng = 0x2F6E2B1u;
 
 const InstDef *const insts[NINST] = {&inst_cozy, &inst_orbit, &inst_koi, &inst_haunt, &inst_tide,
                                      &inst_pip, &inst_bonk, &inst_urchin, &inst_twang, &inst_lava,
-                                     &inst_knot, &inst_ink, &inst_bard, &inst_turbo, &inst_tilt, &inst_plunk};
+                                     &inst_knot, &inst_ink, &inst_bard, &inst_turbo, &inst_tilt, &inst_plunk, &inst_lissa};
 
 /* Each algorithm against the rest, so that turning the encoder through the instruments is not a ride on
  * the volume: measured on the same phrase played on every one of them (the order is insts[]'s). */
@@ -28,7 +28,7 @@ static const f32 algo_gain[NINST][NALGO] = {           /* (0: an algorithm the i
     /* TIDE   */ {1.000f, 1.000f, 1.334f, 1.259f, 0.891f, 1.334f, 1.259f, 0.841f, 0.000f},
     /* PIP    */ {0.841f, 1.000f, 1.000f, 1.000f, 0.841f, 1.585f, 1.000f, 1.000f, 0.000f},
     /* BONK   */ {0.794f, 1.000f, 1.000f, 1.000f, 0.668f, 0.794f, 0.708f, 1.000f, 0.000f},
-    /* URCHIN */ {1.000f, 1.122f, 0.891f, 1.122f, 1.413f, 1.189f, 1.189f, 1.000f, 0.000f},
+    /* URCHIN */ {1.000f, 1.122f, 0.891f, 1.122f, 1.413f, 1.189f, 1.189f, 1.000f, 1.000f},
     /* TWANG  */ {1.000f, 1.189f, 0.841f, 0.750f, 1.000f, 1.000f, 1.000f, 1.000f, 0.000f},
     /* LAVA   */ {0.841f, 0.794f, 1.000f, 0.891f, 1.000f, 0.891f, 1.496f, 1.000f, 1.426f},
     /* KNOT   */ {1.000f, 0.891f, 1.000f, 0.668f, 0.841f, 1.259f, 0.841f, 0.841f, 0.000f},
@@ -37,6 +37,7 @@ static const f32 algo_gain[NINST][NALGO] = {           /* (0: an algorithm the i
     /* TURBO  */ {1.189f, 1.000f, 1.000f, 1.189f, 1.585f, 1.000f, 1.259f, 1.000f, 0.000f},
     /* TILT   */ {0.750f, 0.668f, 0.750f, 0.750f, 1.059f, 1.000f, 1.189f, 0.447f, 0.000f},
     /* PLUNK  */ {1.000f, 1.189f, 1.000f, 1.122f, 1.000f, 0.891f, 1.334f, 1.122f, 0.000f},
+    /* LISSA  */ {1.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
 };
 
 static f32 SR = 44100.0f, ISR = 1.0f / 44100.0f;
@@ -107,6 +108,12 @@ void eng_post_note(int on, int note, int vel, int from_midi)
 {
     post(((uint32_t)(on ? EV_NOTE_ON : EV_NOTE_OFF) << 8) | ((uint32_t)note & 127u) |
          ((uint32_t)iclamp(vel, 1, 127) << 16) | (from_midi ? 1u << 23 : 0u));
+}
+
+void eng_post_tap_note(int note, int vel)
+{
+    post(((uint32_t)EV_TAP_ON << 8) | ((uint32_t)note & 127u) |
+         ((uint32_t)iclamp(vel, 1, 127) << 16));
 }
 
 /* ---- MIDI out: what is played on the keys, the arpeggiator and the sequencer, on channel 1 (or MIDI's
@@ -269,6 +276,7 @@ static void voice_on_part(int note, int part, int seq, int lay, int vel)
     ir[inst].last_pitch = (f32)note;
     v->note = (uint8_t)note;
     v->gate = 1;
+    v->tap = 0;
     v->stage = 1;
     v->age = 0.0f;
     v->stamp = ++stamp_ctr;
@@ -301,6 +309,25 @@ static void voice_off_part(int note, int part, int lay)   /* the sequencer lets 
 }
 
 static void voice_on(int note, int vel) { voice_on_part(note, live_part(), 0, 0, vel); }
+
+/* Start through the normal allocator and instrument, then mark this exact newest voice
+ * for its own fast-attack, exponential one-shot envelope. */
+static void voice_on_tap(int note, int vel)
+{
+    uint32_t newest = 0;
+    int i, found = -1, part = live_part();
+    voice_on_part(note, part, 0, 0, vel);
+    for (i = 0; i < NVOICE; i++)
+        if (voices[i].stage && voices[i].note == note && voices[i].part == part &&
+            voices[i].stamp >= newest) {
+            newest = voices[i].stamp;
+            found = i;
+        }
+    if (found >= 0) {
+        voices[found].tap = 1;
+        voices[found].gate = 0;
+    }
+}
 
 /* a note played by hand, or by the arpeggiator, ends: whatever algorithm it began on */
 static void voice_off(int note)
@@ -1398,6 +1425,7 @@ static void handle(uint32_t e)
     int type = (int)(e >> 8 & 255u), a = (int)(e & 255u), vel = (int)(e >> 16 & 127u), midi = (int)(e >> 23 & 1u);
     switch (type) {
     case EV_NOTE_ON: live_note(a & 127, 1, vel ? vel : 127, midi); break;
+    case EV_TAP_ON: voice_on_tap(a & 127, vel ? vel : 127); break;
     case EV_NOTE_OFF: live_note(a & 127, 0, 0, midi); break;
     case EV_PANIC: panic(a & 1); cue_p = 0; break;
     case EV_CUE: cue_start(a); break;
@@ -1802,7 +1830,22 @@ static void voice_block(int i)
 {
     Voice *v = &voices[i];
     f32 e0 = v->env;
-    switch (v->stage) {
+    if (v->tap) {
+        /* CTRL samples per block: ~2.5 ms linear attack, then ~155 ms exponential decay. */
+        if (v->stage == 1) {
+            v->env += vj.dt * 400.0f;
+            if (v->env >= 1.0f) {
+                v->env = 1.0f;
+                v->stage = 4;
+            }
+        } else {
+            v->env -= v->env * (vj.dt * 6.45f) + 0.00002f;
+            if (v->env <= 0.0003f) {
+                v->env = 0.0f;
+                v->tap = 0;
+            }
+        }
+    } else switch (v->stage) {
     case 1:
         v->env += vj.att;
         if (v->env >= 1.0f) {
@@ -2519,7 +2562,7 @@ int eng_loop_load(const uint8_t *b, uint32_t n)
             d->tick = (uint16_t)tick;
             d->note = e[2] & 127u;
             d->on = e[3] & 1u;
-            d->part = b[4] == 1 ? PART_V8(e[4]) : part_ok(e[4]) ? e[4] : 0u;
+            d->part = b[4] == 1 ? PART_V8(e[4]) : e[4] == PART(7, 8) ? PART(16, 0) : part_ok(e[4]) ? e[4] : 0u;
             if (d->part && e[5] >= 1 && e[5] <= NLAYER && !st.layer[e[5] - 1].part) {
                 st.layer[e[5] - 1].part = d->part;  /* a layer the state lost (saved apart, before 0.3.3): back, at */
                 layer_snap(&st.layer[e[5] - 1]);    /* full and heard, on the part's settings as they are now */

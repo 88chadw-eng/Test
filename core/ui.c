@@ -23,6 +23,7 @@
  *   OCT- OCT+  octave; both, back to the middle
  */
 #include "internal.h"
+#include "art_screens.h"
 
 /* ---- pages ------------------------------------------------------------------------------ */
 static const char *const O_ARPMODE[] = {"OFF", "UP", "DOWN", "UPDN", "RAND", "ORDER", "CHORD"};
@@ -114,6 +115,7 @@ static f32 vk[4], vkv[4];
 static uint32_t vrng = 0x9E3779B9u;
 
 static f32 name_t = 0.0f;                        /* seconds since the instrument came up */
+static f32 intro_t;                              /* the opening title card, once at power-up */
 static f32 page_t = 9.0f;                        /* seconds since the page opened */
 static f32 knob_touch[4] = {9.0f, 9.0f, 9.0f, 9.0f};
 static int active_col = 0;
@@ -153,6 +155,8 @@ static uint8_t btn_fired[H1_NBTN];
 
 static uint16_t pal[256];
 static uint8_t pal_key[5];
+static uint8_t pal_inst = 255;
+static uint8_t pal_art;
 static uint32_t prev_w[FB_W * FB_H / 4] H1_POOL;   /* what the panel shows now; words, as the framebuffer is */
 #define prev_fb ((uint8_t *)prev_w)
 static int force_full = 1;
@@ -525,6 +529,70 @@ static APART void draw_layview(void)
         fit_text(x + 25.0f, y + 16.0f, insts[PART_INST(l->part)]->name, 8.0f, 50.0f, a);
         g_line(x, y + 30.0f, x + 50.0f * (f32)(100 - l->rsv[0]) * 0.01f, y + 30.0f, 2.0f, a * 0.8f);
     }
+}
+
+
+/* The ODD Ball (channel 1). Notes: 0 tap, 1 shake, 2 twist. CC: 0 shake, 1 twist, 2 freefall, 3..5 orientation
+ * X, Y, Z, 6 movement. CC7 is MIDI volume and is dropped. The numbers are a third party's, not ODD's own. */
+static uint8_t odd_cc[4];                        /* last value acted on for K1..K4, +1 (0: none yet) */
+
+static void oddball_hit(int lo, int vel)         /* a random scale note in the two octaves from lo */
+{
+    int note, count = 0, pick;
+    for (note = lo; note < lo + 24; note++)
+        count += scale_snap(note) == note;
+    if (!count)
+        return;
+    pick = (int)(rng_next(&eng_rng) % (uint32_t)count);
+    for (note = lo; note < lo + 24; note++)
+        if (scale_snap(note) == note && !pick--) {
+            eng_post_tap_note(note, vel);        /* a one-shot: the ball's note-off is not needed */
+            return;
+        }
+}
+
+/* Only a change moves a knob, so a ball lying still leaves the panel's knobs alone. The first reading is
+ * where the ball happens to be, and is only noted. No MIDI out and no save: it streams all the time. */
+static void oddball_knob(int i, int v)
+{
+    int was = odd_cc[i] - 1;
+    if (was >= 0 && v - was < 2 && was - v < 2 && v != 0 && v != 127)
+        return;                                  /* jitter */
+    odd_cc[i] = (uint8_t)(v + 1);
+    if (was < 0 || was == v)
+        return;
+    KNOBS_NOW(st.inst)[i] = (uint8_t)((v * 100 + 63) / 127);
+    knob_touch[i] = 0.0f;
+}
+
+void h1_oddball_midi(uint8_t status, uint8_t d1, uint8_t d2)
+{
+    uint8_t type = status & 0xF0u;
+    d1 &= 127u;
+    d2 &= 127u;
+    if (type == 0x90u && d2) {
+        if (d1 <= 2)                             /* tap: middle, shake: low, twist: high */
+            oddball_hit(d1 == 0 ? 48 : d1 == 1 ? 36 : 72, d2);
+    } else if (type == 0xB0u) {
+        if (d1 == 0)
+            eng_wheel = (f32)d2 * (1.0f / 127.0f);              /* shake: vibrato */
+        else if (d1 == 1)
+            eng_bend = (f32)d2 * (2.0f / 127.0f);               /* twist: bend up to 2 semitones */
+        else if (d1 == 2)
+            eng_post(EV_SUSTAIN, d2 >= 64u);                    /* in the air: sustain */
+        else if (d1 >= 3 && d1 <= 6)
+            oddball_knob(d1 - 3, d2);                           /* X, Y, Z, movement: K1..K4 */
+    }
+}
+
+void h1_oddball_gone(void)
+{
+    int i;
+    eng_wheel = 0.0f;
+    eng_bend = 0.0f;
+    eng_post(EV_SUSTAIN, 0);
+    for (i = 0; i < 4; i++)
+        odd_cc[i] = 0;
 }
 
 SMALL void h1_key(int key, int down)
@@ -1122,24 +1190,46 @@ SMALL void h1_control_set(int enc, int v)
 }
 
 /* ---- palette ---------------------------------------------------------------------------- */
+/* EASEL's colour language: deep instrument-blue shadows, a cool blue body, a restrained
+ * vermilion midtone and warm paper highlights. The drawing API remains luminance-based,
+ * so every existing instrument gets the same coherent palette without changing its art. */
 static APART void build_palette(void)
 {
-    const uint8_t *ink = st.ink[st.inst];
+    static const uint8_t stop[4][3] = {
+        {10, 22, 34}, {39, 91, 119}, {174, 83, 65}, {246, 235, 205}
+    };
     f32 bright = (f32)st.glo[3] * 0.01f;
     int i;
-    if (pal_key[0] == ink[0] && pal_key[1] == ink[1] && pal_key[2] == ink[2] && pal_key[3] == st.glo[3] && pal_key[4])
+    if (pal_key[3] == st.glo[3] && pal_key[4] && pal_inst == st.inst &&
+        pal_art == (page == PG_HOME && !opt[OPT_ANIM]))
         return;
-    pal_key[0] = ink[0]; pal_key[1] = ink[1]; pal_key[2] = ink[2]; pal_key[3] = st.glo[3]; pal_key[4] = 1;
+    pal_key[0] = pal_key[1] = pal_key[2] = 0;
+    pal_key[3] = st.glo[3];
+    pal_key[4] = 1;
+    pal_inst = st.inst;
     for (i = 0; i < 256; i++) {
         f32 x = (f32)i * (1.0f / 255.0f);
-        f32 v = lerpf(x, sqrtfx(x), 0.3f) * bright;          /* a little lift so thin strokes hold up */
-        uint32_t r = (uint32_t)((f32)ink[0] * v * (31.0f / 255.0f) + 0.5f);
-        uint32_t g = (uint32_t)((f32)ink[1] * v * (63.0f / 255.0f) + 0.5f);
-        uint32_t b = (uint32_t)((f32)ink[2] * v * (31.0f / 255.0f) + 0.5f);
-        pal[i] = (uint16_t)((r << 11) | (g << 5) | b);
+        f32 v = lerpf(x, sqrtfx(x), 0.3f) * bright;
+        f32 p = v * 3.0f;
+        int k = (int)p;
+        f32 t;
+        uint32_t r, g, b;
+        if (k > 2) k = 2;
+        t = p - (f32)k;
+        r = (uint32_t)(lerpf((f32)stop[k][0], (f32)stop[k + 1][0], t) + 0.5f);
+        g = (uint32_t)(lerpf((f32)stop[k][1], (f32)stop[k + 1][1], t) + 0.5f);
+        b = (uint32_t)(lerpf((f32)stop[k][2], (f32)stop[k + 1][2], t) + 0.5f);
+        pal[i] = (uint16_t)(((r * 31u / 255u) << 11) | ((g * 63u / 255u) << 5) | (b * 31u / 255u));
     }
+    /* the home screen's picture takes the lowest entries; the pages keep the ink ramp */
+    pal_art = page == PG_HOME && !opt[OPT_ANIM];
+    if (pal_art)
+        for (i = 0; i < ART_COLOURS; i++)
+            pal[i] = (uint16_t)(((art_rgb[i][0] * 31u / 255u) << 11) | ((art_rgb[i][1] * 63u / 255u) << 5) |
+                                (art_rgb[i][2] * 31u / 255u));
     force_full = 1;
 }
+
 
 /* ---- drawing ---------------------------------------------------------------------------- */
 static void draw_name(void)
@@ -1437,6 +1527,56 @@ static void draw_page(void)
     }
 }
 
+/* A brief opening card: a new little resident of the H1 world. It uses the same
+ * vector primitives and the current instrument ink, so it costs no assets or extra palette.
+ * It is deliberately independent of the audio engine and disappears after the first few seconds. */
+static void draw_easel_intro(void)
+{
+    f32 t = intro_t, fade = 1.0f - smooth01((t - 1.65f) / 0.45f);
+    f32 bob = 2.5f * sin_turns(t * 0.42f), blink = fractf(t * 0.31f) > 0.94f ? 0.18f : 1.0f;
+    f32 cx = 120.0f, cy = 102.0f + bob;
+    if (t >= 2.1f || fade <= 0.01f)
+        return;
+    g_dim(fade);
+    /* small drifting stars */
+    g_disc(45.0f, 69.0f + 3.0f * sin_turns(t * 0.17f), 2.0f, 0.55f);
+    g_disc(192.0f, 58.0f + 4.0f * sin_turns(t * 0.13f + 0.3f), 1.5f, 0.45f);
+    g_disc(204.0f, 137.0f + 3.0f * sin_turns(t * 0.11f), 2.0f, 0.4f);
+    g_arc(cx, cy - 3.0f, 54.0f, 0.08f, 0.42f, 1.4f, 0.32f);
+    g_arc(cx, cy - 3.0f, 54.0f, 0.58f, 0.92f, 1.4f, 0.32f);
+    /* mushroom cap and stem */
+    g_ellipse(cx, cy + 17.0f, 23.0f, 31.0f, 0.0f, 0.92f);
+    g_ellipse(cx, cy - 13.0f, 48.0f, 28.0f, 0.0f, 1.0f);
+    g_arc(cx, cy - 13.0f, 48.0f, 0.0f, 0.5f, 2.0f, 0.9f);
+    g_disc(cx - 24.0f, cy - 20.0f, 3.0f, 0.45f);
+    g_disc(cx + 17.0f, cy - 27.0f, 4.0f, 0.5f);
+    /* eyes and a tiny, pleased mouth */
+    g_ellipse(cx - 12.0f, cy + 13.0f, 4.0f, 5.0f * blink, 0.0f, 1.0f);
+    g_ellipse(cx + 12.0f, cy + 13.0f, 4.0f, 5.0f * blink, 0.0f, 1.0f);
+    g_arc(cx, cy + 20.0f, 7.0f, 0.08f, 0.42f, 1.7f, 0.8f);
+    g_text(cx, 174.0f, "A SMALL WORLD OF SOUND", 11.0f, 1.5f, 0.9f, 1);
+    g_text(cx, 194.0f, "EASEL  /  EXPERIMENTAL INSTRUMENTS", 7.0f, 1.0f, 0.55f, 1);
+    g_dim(1.0f);
+}
+
+/* the instrument's picture, borderless, filling the screen */
+static void draw_art(int inst)
+{
+    const uint8_t *p = art_rle + art_off[inst];
+    int x, y;
+    for (y = 0; y < FB_H; y += 2) {
+        uint8_t *row = &g_fb[y * FB_W];
+        G_POLL();
+        for (x = 0; x < FB_W; p++) {
+            int n = 2 * ((*p >> 4) + 1);
+            while (n--)
+                row[x++] = (uint8_t)(*p & 15u);
+        }
+        for (x = 0; x < FB_W; x++)
+            row[FB_W + x] = row[x];
+    }
+}
+
 void ui_frame(uint32_t now_ms)
 {
     f32 dt;
@@ -1448,6 +1588,7 @@ void ui_frame(uint32_t now_ms)
     last_ms = now;
     frame_n++;
     tsec += dt;
+    intro_t += dt;
     holds();
 
     eng_snapshot(&vis);
@@ -1499,8 +1640,9 @@ void ui_frame(uint32_t now_ms)
         g_dim(name_t < 0.55f ? 0.3f : 0.3f + 0.7f * smooth01((name_t - 0.55f) / 0.4f));
         if (opt[OPT_ANIM])                       /* SETUP ANIM OFF: no picture, the name and the algorithm still */
             draw_still();
-        else
-            insts[st.inst]->draw(&vis);
+        else {
+            draw_art(st.inst);
+        }
         g_dim(1.0f);
         g_mode(G_MAX);
         g_origin(0.0f, 0.0f);
@@ -1508,6 +1650,7 @@ void ui_frame(uint32_t now_ms)
         draw_seq_mark();
         draw_toast();
         draw_name();
+        draw_easel_intro();
     } else {
         draw_page();
         draw_seq_mark();

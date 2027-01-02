@@ -310,6 +310,7 @@ static void part_state(int rounds)
     /* a good state comes back, wherever the buffer sits */
     for (k = 1; k < 4; k++) {
         fresh(0);
+        h1_encoder(H1_ENC_PRESET, -h1_instrument()); /* Start from instrument zero; the fresh default is now LISSA. */
         h1_encoder(H1_ENC_PRESET, 3 + k);
         memcpy(odd + k, h1_state(&size), size);
         fresh(0);

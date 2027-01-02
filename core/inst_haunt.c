@@ -415,81 +415,56 @@ static SMALL void haunt_draw(const Vis *vis)
     if (algo == 6) dir = -1;
     if (algo == 3) style = 1;
 
-    /* what stands in the dark */
+    /* what stands in the dark: a lit doorway, changing with the selected apparition */
     switch (algo) {
-    default: {                                   /* SEANCE: a candle burning down in its dish */
-        f32 fl = 0.72f + 0.16f * sin_turns(t * 1.7f) * sin_turns(t * 0.61f) + 0.07f * sin_turns(t * 4.3f + 0.2f) + 0.45f * lev_h;
-        f32 wt = water - 31.0f, lean = 1.6f * sin_turns(t * 0.9f) + 1.1f * sin_turns(t * 2.3f) * (0.4f + lev_h), fh = 10.0f + 6.5f * fl, fw = 3.7f + 0.9f * fl, fy = wt - 4.0f, q[16];
-        static const f32 TEAR[8][2] = {{0.0f, 0.03f}, {-0.5f, -0.14f}, {-0.6f, -0.33f}, {-0.36f, -0.64f}, {0.0f, -1.0f}, {0.36f, -0.64f}, {0.6f, -0.33f}, {0.5f, -0.14f}};
-        g_mode(G_ADD);                           /* its light: close and warm, then wide and thin */
-        g_glow(120.0f, fy - fh * 0.45f, 38.0f + 7.0f * fl, 0.15f * fl * dim);
-        g_glow(120.0f + lean * 0.4f, fy - fh * 0.45f, 17.0f + 5.0f * fl, 0.42f * fl * dim);
+    default: {                                   /* SEANCE: a door left ajar, light moving behind it */
+        f32 fl=0.62f+0.16f*sin_turns(t*1.7f)+0.12f*sin_turns(t*4.3f)+0.35f*lev_h;
+        f32 l=91.0f+3.0f*sin_turns(t*0.13f), r=151.0f, top=42.0f, bot=water-8.0f;
+        g_mode(G_ADD);
+        g_glow(121.0f,112.0f,68.0f,0.13f*fl*dim);
+        g_glow(121.0f,112.0f,37.0f,0.32f*fl*dim);
         g_mode(G_MAX);
-        g_line(107.0f, water - 2.5f, 133.0f, water - 2.5f, 2.2f, 0.75f * dim);       /* the dish, and its ring to carry it by */
-        g_arc(120.0f, water - 15.0f, 15.5f, 0.17f, 0.33f, 1.3f, 0.6f * dim);
-        g_ring(137.0f, water - 5.0f, 3.2f, 1.2f, 0.6f * dim);
-        q[0] = 116.2f; q[1] = wt; q[2] = 123.8f; q[3] = wt; q[4] = 124.4f; q[5] = water - 4.0f; q[6] = 115.6f; q[7] = water - 4.0f;
-        g_fillv(q, 4, wt, (0.62f + 0.3f * sat(fl)) * dim, water - 4.0f, 0.2f * dim);     /* the wax, lit from its own top */
-        g_line(116.2f, wt, 115.6f, water - 4.0f, 1.0f, 0.6f * dim);
-        g_line(123.8f, wt, 124.4f, water - 4.0f, 1.0f, 0.6f * dim);
-        g_line(124.4f, wt + 1.0f, 124.8f, wt + 9.0f, 2.0f, 0.75f * dim);             /* where it has run, and set */
-        g_disc(124.9f, wt + 10.0f, 1.6f, 0.75f * dim);
-        g_line(117.0f, wt + 1.0f, 116.6f, wt + 5.0f, 1.8f, 0.7f * dim);
-        g_ellipse(120.0f, wt, 3.8f, 1.2f, 0.0f, 0.9f * dim);                         /* the pool round the wick */
-        g_line(120.0f, wt, 120.0f + lean * 0.15f, fy + 0.5f, 1.0f, 0.9f * dim);
-        for (i = 0; i < 8; i++) {                /* the flame: a tear that leans and stretches */
-            f32 up = -TEAR[i][1];
-            q[2 * i] = 120.0f + TEAR[i][0] * fw + lean * up * up;
-            q[2 * i + 1] = fy + TEAR[i][1] * fh;
-        }
-        g_fill(q, 8, sat(0.75f + 0.3f * fl) * dim);
-        g_mode(G_PAINT);                         /* (dark at its root, where the wick is) */
-        g_ellipse(120.0f + lean * 0.03f, fy - fh * 0.2f, fw * 0.2f, fh * 0.15f, 0.0f, 0.25f * dim);
-        g_mode(G_MAX);
+        g_line(l,top,l,bot,3.0f,0.9f*dim);
+        g_line(r,top,r,bot,3.0f,0.9f*dim);
+        g_line(l,top,r,top,3.0f,0.9f*dim);
+        g_line(l,bot,r,bot,3.0f,0.9f*dim);
+        g_rect(99.0f,48.0f,44.0f,bot-48.0f,0.0f);
+        g_line(99.0f,48.0f,99.0f,bot,2.0f,0.65f*dim);
+        g_line(99.0f,48.0f,143.0f,48.0f,2.0f,0.65f*dim);
+        g_line(143.0f,48.0f,143.0f,bot,2.0f,0.65f*dim);
+        g_line(102.0f,bot-2.0f,140.0f,bot-2.0f,2.0f,0.6f*dim);
+        g_disc(132.0f,142.0f,2.0f,fl*dim);
+        g_line(105.0f,bot-5.0f,138.0f,bot-5.0f,1.0f,0.25f*dim);
         break;
     }
-    case 1:                                      /* CRYPT: arches */
-        for (i = 0; i < 3; i++) {
-            f32 cx = 44.0f + (f32)i * 76.0f, w = 30.0f, a = (0.22f + 0.1f * sin_turns(t * 0.07f + (f32)i * 0.3f)) * dim;
-            g_line(cx - w, water, cx - w, 96.0f, 1.3f, a);
-            g_line(cx + w, water, cx + w, 96.0f, 1.3f, a);
-            g_arc(cx + w * 0.62f, 96.0f, w * 1.62f, 0.5f, 0.672f, 1.3f, a);
-            g_arc(cx - w * 0.62f, 96.0f, w * 1.62f, -0.172f, 0.0f, 1.3f, a);
+    case 1:                                      /* CRYPT: three empty arches */
+        for(i=0;i<3;i++){
+            f32 cx=44.0f+(f32)i*76.0f,w=30.0f,a=0.22f*dim;
+            g_line(cx-w,water,cx-w,96.0f,1.3f,a);
+            g_line(cx+w,water,cx+w,96.0f,1.3f,a);
+            g_arc(cx,96.0f,w,0.5f,1.0f,1.3f,a);
         }
         break;
     case 2:                                      /* WRAITH: a thin moon */
-        g_disc(196.0f, 40.0f, 15.0f, 0.75f * dim);
-        g_mode(G_PAINT);
-        g_disc(190.0f, 36.0f, 14.0f, 0.0f);
-        g_mode(G_MAX);
+        g_disc(196.0f,40.0f,15.0f,0.75f*dim);
+        g_mode(G_PAINT); g_disc(190.0f,36.0f,14.0f,0.0f); g_mode(G_MAX);
         break;
-    case 3:                                      /* STATIC: snow */
-        for (i = 0; i < 26; i++) {
-            f32 sx = hsh(jitter_seed + (uint32_t)i) * 240.0f, sy = hsh(jitter_seed + 500u + (uint32_t)i) * 240.0f;
-            g_line(sx, sy, sx + 2.0f + 5.0f * hsh(jitter_seed + 900u + (uint32_t)i), sy, 1.0f, (0.18f + 0.3f * lev_h) * dim);
+    case 3:                                      /* STATIC: drifting snow */
+        for(i=0;i<18;i++){
+            f32 sx=hsh(jitter_seed+(uint32_t)i)*240.0f;
+            f32 sy=hsh(jitter_seed+500u+(uint32_t)i)*240.0f;
+            g_line(sx,sy,sx+3.0f,sy,1.0f,0.25f*dim);
         }
         break;
-    case 4:                                      /* CHOIR: the west front of a cathedral nobody goes into now */
-        minster(water, t, lev_h, dim);
-        break;
-    case 5:                                      /* BELLS: the beam they hang from */
-        g_line(0.0f, 9.0f, 240.0f, 9.0f, 2.0f, 0.4f * dim);
-        break;
-    case 6:                                      /* DEEP: light from far above, in shafts that sway, and what drifts through them */
-        for (i = 0; i < 3; i++) {
-            f32 x0 = 62.0f + (f32)i * 58.0f + 12.0f * sin_turns(t * 0.023f + (f32)i * 0.27f), run = 96.0f + 30.0f * hsh((uint32_t)i + 5u) + 16.0f * sin_turns(t * 0.05f + (f32)i * 0.4f);
-            f32 br = (0.26f + 0.1f * sin_turns(t * 0.11f + (f32)i * 0.37f) + 0.07f * sin_turns(t * 0.47f + (f32)i * 0.21f) + 0.12f * lev_h) * dim;
-            g_beam(x0, -6.0f, x0 - 34.0f - 6.0f * sin_turns(t * 0.031f), run, 6.0f, 24.0f + 6.0f * (f32)(i & 1), br, 0.0f, 1.0f);
-            g_line(x0 - 9.0f, 1.5f, x0 + 9.0f + 5.0f * sin_turns(t * 0.3f + (f32)i), 1.5f, 1.6f, br * 1.6f);       /* where it comes through the surface */
-        }
-        for (i = 0; i < 12; i++) {               /* marine snow, going the slow way up */
-            f32 h = hsh((uint32_t)i + 600u), u = fractf(h + t * (0.012f + 0.014f * hsh((uint32_t)i + 610u)));
-            f32 mx = hsh((uint32_t)i + 620u) * 240.0f + 9.0f * sin_turns(t * 0.07f + h * 5.0f), my = water - 8.0f - u * (water - 16.0f);
-            g_disc(mx, my, 0.8f + 0.7f * h, (0.2f + 0.45f * (0.5f + 0.5f * sin_turns(t * 0.3f + h * 9.0f))) * sat(u * 8.0f) * sat((1.0f - u) * 6.0f) * dim);
+    case 4: minster(water,t,lev_h,dim); break;   /* CHOIR */
+    case 5: g_line(0.0f,9.0f,240.0f,9.0f,2.0f,0.4f*dim); break; /* BELLS */
+    case 6:                                      /* DEEP: distant shafts of light */
+        for(i=0;i<3;i++){
+            f32 x0=62.0f+(f32)i*58.0f+10.0f*sin_turns(t*0.023f+(f32)i*0.27f);
+            g_beam(x0,-6.0f,x0-34.0f,120.0f,6.0f,26.0f,0.25f*dim,0.0f,1.0f);
         }
         break;
-    case 7:                                      /* VOID: the hole (drawn after the threads, over them) */
-        break;
+    case 7: break;                               /* VOID: the aperture is drawn below */
     }
 
     eyes_run(vis);
@@ -650,5 +625,5 @@ const InstDef inst_haunt = {
     {"SEANCE", "CRYPT", "WRAITH", "STATIC", "CHOIR", "BELLS", "DEEP", "VOID"},
     {{35, 30, 20, 30}, 0, {64, 60, 85, 80}, {5, 12, 22, 2}, {34, 6, 78, 42}, {0, 3, 1, 60}, {0, 0, 0}},
     0.3f,
-    haunt_block, haunt_note, haunt_render, 0, haunt_draw,
+    haunt_block, haunt_note, haunt_render, 0, 0,
 };

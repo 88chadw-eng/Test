@@ -35,9 +35,25 @@ def pair_rms(ch, p, a, b):
     return (rms(ch[2 * p][a:b]) + rms(ch[2 * p + 1][a:b])) / 2
 
 
+def check_stereo(path):
+    w = wave.open(path)
+    channels, width, n = w.getnchannels(), w.getsampwidth(), w.getnframes()
+    if channels != 2 or width != 2:
+        sys.exit(f"{path}: {channels} channels of {8 * width} bits, not h1's stereo 16-bit master")
+    samples = struct.unpack(f"<{n * 2}h", w.readframes(n))
+    w.close()
+    peak = max((abs(v) for v in samples), default=0)
+    if peak < 20:
+        sys.exit(f"{path}: stereo master is silent (peak {peak})")
+    print(f"stereo: master present, {n} frames, peak {peak}")
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    if "--check-stereo" in sys.argv:
+        check_stereo(sys.argv[1])
+        return
     rate, ch = read(sys.argv[1])
     n = len(ch[0])
     if "--split" in sys.argv:

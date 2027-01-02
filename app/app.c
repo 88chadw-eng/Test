@@ -7,17 +7,19 @@
 #define BAND_ROWS 20                     /* the core never asks for a taller rectangle */
 static uint16_t band[2][240 * BAND_ROWS] PLAT_POOL;   /* two, so one can go out while the next is filled */
 static uint16_t pal_be[256];             /* the palette as the panel wants it: big-endian */
-static uint16_t pal_seen[2];
+static uint32_t pal_seen;
 static uint32_t band_i;
 
 static void palette_sync(void)
 {
     const uint16_t *pal = h1_palette();
     uint32_t i;
-    if (pal[255] == pal_seen[0] && pal[128] == pal_seen[1])
+    uint32_t sum = pal[128] * 31u + pal[255];
+    for (i = 0; i < 16u; i++)                    /* the pictures replace only the lowest entries */
+        sum = sum * 31u + pal[i];
+    if (sum == pal_seen)
         return;
-    pal_seen[0] = pal[255];
-    pal_seen[1] = pal[128];
+    pal_seen = sum;
     for (i = 0; i < 256u; i++)
         pal_be[i] = (uint16_t)((pal[i] >> 8) | (pal[i] << 8));
 }
@@ -106,10 +108,75 @@ static void midi_in(void)
     uint32_t pkt;
     int port;
     while (plat_midi_in(&pkt, &port)) {
-        if (((pkt >> 8) & 0xF0u) == 0xB0u && ((pkt >> 16) & 0xFFu) == 119u)
+        uint32_t from = plat_midi_in_from();
+        uint8_t status = (uint8_t)(pkt >> 8);
+        uint8_t d1 = (uint8_t)(pkt >> 16);
+        uint8_t d2 = (uint8_t)(pkt >> 24);
+        if (from == TO_BLE_DEV)
+            h1_oddball_midi(status, d1, d2);                /* the ball's own map (core/ui.c) */
+        else if ((status & 0xF0u) == 0xB0u && d1 == 119u)
             pf_ask = 1;                                     /* (see "how long things take") */
         else
-            h1_midi((uint8_t)(pkt >> 8), (uint8_t)(pkt >> 16), (uint8_t)(pkt >> 24));
+            h1_midi(status, d1, d2);
+    }
+}
+
+
+/* Match the advertised name rather than connecting to an arbitrary nearby MIDI device. */
+static int oddball_name(const char *name)
+{
+    static const char wanted[] = "odd";   /* "ODD Ball", "ODD 1 Bluetooth", "Oddball" */
+    int i;
+    if (!name || !name[0])
+        return 0;
+    for (; *name; name++) {
+        for (i = 0; wanted[i]; i++) {
+            char c = name[i];
+            if (!c)
+                break;
+            if (c >= 'A' && c <= 'Z')
+                c = (char)(c - 'A' + 'a');
+            if (c != wanted[i])
+                break;
+        }
+        if (!wanted[i])
+            return 1;
+    }
+    return 0;
+}
+
+/* Oddball only: scan the platform's MIDI-service results and connect by its advertised name.
+ * ble_central=3 starts without pairing storage; encrypted-bond support can follow if needed. */
+void app_loop(void)
+{
+    static uint8_t ready;
+    int state = plat_ble_device();
+    if (state == BLE_DEV_READY) {
+        if (!ready)
+            h1_toast("ODDBALL CONNECTED");
+        ready = 1;
+        return;
+    }
+    if (ready) {
+        h1_toast("ODDBALL DISCONNECTED");
+        ready = 0;
+        h1_oddball_gone();
+    }
+    if (state == BLE_DEV_OFF)
+        plat_ble_scan(1);
+    else if (state == BLE_DEV_SCANNING) {
+        int i;
+        for (i = 0; i < 8; i++) {
+            char name[21] = {0};
+            int rssi;
+            if (!plat_ble_found(i, name, &rssi))
+                break;
+            if (oddball_name(name)) {
+                (void)rssi;
+                if (plat_ble_connect(i) == 0)
+                    break;
+            }
+        }
     }
 }
 

@@ -504,6 +504,28 @@ static SMALL void plunk_draw(const Vis *vis)
         else
             g_line(x - slant * len, y - len, x, y, 1.0f, a);
     }
+    /* a small pond watcher: it peeks above the reeds, follows the last note, and blinks.
+     * Kept in the picture layer; it has no audio state and costs only a few vector primitives. */
+    {
+        f32 bob = 2.0f * sin_turns(t * 0.19f);
+        f32 blink = fractf(t * 0.23f + 0.17f) > 0.965f ? 0.16f : 1.0f;
+        f32 cx = 190.0f + 2.5f * sin_turns(t * 0.07f);
+        f32 cy = 166.0f + bob - 2.0f * lit;
+        f32 look = 2.0f * sin_turns(t * 0.11f);
+        g_glow(cx, cy - 8.0f, 17.0f, 0.08f + 0.12f * lit);
+        g_ellipse(cx, cy + 5.0f, 12.0f, 15.0f, 0.0f, 0.72f);
+        g_arc(cx, cy - 1.0f, 13.0f, 0.08f, 0.42f, 1.5f, 0.8f);
+        g_ellipse(cx - 4.0f, cy - 1.0f, 2.2f, 3.4f * blink, 0.0f, 1.0f);
+        g_ellipse(cx + 4.0f, cy - 1.0f, 2.2f, 3.4f * blink, 0.0f, 1.0f);
+        if (blink > 0.5f) {
+            g_disc(cx - 4.0f + look * 0.25f, cy - 1.0f, 0.9f, 0.0f);
+            g_disc(cx + 4.0f + look * 0.25f, cy - 1.0f, 0.9f, 0.0f);
+        }
+        g_arc(cx, cy + 5.0f, 3.0f, 0.08f, 0.42f, 1.0f, 0.7f);
+        g_disc(cx - 9.0f, cy + 11.0f, 2.0f, 0.5f);
+        g_disc(cx + 9.0f, cy + 11.0f, 2.0f, 0.5f);
+    }
+
 }
 
 const InstDef inst_plunk = {
@@ -513,5 +535,5 @@ const InstDef inst_plunk = {
     {"WORLD", "HANDS", "HALL", "SHOP", "CHIME", "TAPE", "TINY", "DICE"},
     {{50, 50, 20, 15}, 0, {0, 50, 100, 80}, {0, 55, 0, 0}, {0, 3, 18, 50}, {0, 3, 1, 60}, {0, 0, 0}},
     0.7f,
-    plunk_block, plunk_note, plunk_render, 0, plunk_draw,
+    plunk_block, plunk_note, plunk_render, 0, 0,
 };

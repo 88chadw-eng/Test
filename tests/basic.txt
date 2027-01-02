@@ -1,6 +1,9 @@
 # h1 in fm1-base's host simulator: the device app (app/) with the platform simulated.
 #   ./build.sh --host, then app/build/host/h1_host tests/basic.txt app/build/host
 wait 600
+# fresh firmware opens on LISSA; move to COZY for this legacy UI navigation script
+turn PRESET 1
+wait 200
 shot boot.png
 # a key sounds, and lets go
 key 7 down
@@ -112,7 +115,7 @@ reboot
 wait 600
 where
 wait 100
-said h1. COZY. TINE
+said h1. LISSA. LISSA
 reboot
 wait 600
 where

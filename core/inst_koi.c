@@ -524,163 +524,66 @@ static APART void frog_run(const Vis *vis)
 
 static SMALL void koi_draw(const Vis *vis)
 {
-    f32 dt = vis->dt, t = vis->t, mallet = vis->k[0], ripple = vis->k[1], linger = vis->k[2], sink = vis->k[3], mt = smooth01(vis->algo_t);
-    f32 lev = sat(vis->level * 3.0f), life = 1.2f + 3.2f * linger, dim = 1.0f - 0.58f * sink, Rv;
-    int algo = vis->algo, nfish = FK[algo].n, i, j;
+    f32 t = vis->t, lev = sat(vis->level * 3.0f);
+    f32 ripple = vis->k[1], linger = vis->k[2], sink = vis->k[3];
+    f32 bob = 2.0f * sin_turns(t * 0.07f), pulse = 0.5f + 0.5f * sin_turns(t * 0.11f);
+    int i;
+    /* A quiet pond as a two-colour screen print, with three hand-cut koi. */
+    g_rect(18.0f, 39.0f, 204.0f, 162.0f, 0.94f);
+    g_rect(18.0f, 39.0f, 204.0f, 5.0f, 0.24f);
+    g_rect(18.0f, 196.0f, 204.0f, 5.0f, 0.24f);
+    g_text(34.0f, 32.0f, "KOI / STILL WATER", 8.0f, 1.0f, 0.95f, 0);
+    g_text(34.0f, 214.0f, "POND STUDY  -  NOCTURNE", 7.0f, 1.0f, 0.85f, 0);
 
-    if (vis->fresh) {
-        kR = FK[algo].R;
-        for (i = 0; i < NFISH; i++) fish_place(&fish[i], i, kR * 0.8f);
-        for (i = 0; i < NRIP; i++) rip[i].age = 1e3f;
-        for (i = 0; i < NDROP; i++) drop[i].age = 1.0f;
-        for (i = 0; i < NVOICE; i++) vser[i] = vis->v[i].serial;
-        for (i = 0; i < 5; i++) pad_kick[i] = 0.0f;
-        bloom = mallet;
-        frog = 0.0f;
+    /* Stepping-stone circles and the dotted, slightly imperfect pond border. */
+    for (i = 0; i < 18; i++) {
+        f32 x = 35.0f + (f32)(i % 9) * 21.0f;
+        f32 y = (i < 9) ? 56.0f : 184.0f;
+        g_disc(x, y, 1.0f + 0.7f * (f32)(i % 3), 0.24f);
     }
-    kR += (FK[algo].R - kR) * minf(1.0f, dt * 2.5f);
-    for (i = 0; i < NVOICE; i++)
-        if (vis->v[i].serial != vser[i]) {
-            vser[i] = vis->v[i].serial;
-            if (vis->v[i].on)
-                strike_at(vis->v[i].pitch, mallet, algo, nfish);
-        }
-    for (i = 0; i < NFISH; i++) {
-        Fish *f = &fish[i];
-        f->fa += ((i < nfish ? 1.0f : 0.0f) - f->fa) * minf(1.0f, dt * 2.0f);
-        if (i >= nfish) f->chase = 0;
-        if (f->fa > 0.01f)
-            fish_move(f, i, algo, kR, lev, dt, vis->rng);
-    }
-    for (i = 0; i < NRIP; i++) rip[i].age += dt;
-    for (i = 0; i < 5; i++) pad_kick[i] = maxf(0.0f, pad_kick[i] - dt * 0.7f);
-    bloom += (sat(mallet * 0.85f + lev * 0.25f) - bloom) * minf(1.0f, dt * 6.0f);
-
-    /* GAMELAN plays at night: the moon is in the pond, and the water will not leave it alone */
-    {
-        f32 ma = algo == 5 ? mt : (vis->algo_prev == 5 ? 1.0f - mt : 0.0f);
-        if (ma > 0.02f) {
-            f32 cx = 122.0f, cy = 112.0f, r = 30.0f, wb = (0.6f + 2.4f * ripple + 2.0f * lev) * sin_turns(t * 0.21f);
-            g_ellipse(cx, cy, r + wb, r - wb, 0.0f, 0.36f * ma);
-            g_ellipse(cx, cy, r + 6.0f - wb * 1.5f, r + 6.0f + wb * 1.5f, 1.0f, 0.2f * ma);
-            for (j = 0; j < 4; j++) {            /* and what is left of it further down the water */
-                f32 y = cy + r + 9.0f + (f32)j * 7.0f, hw = (17.0f - (f32)j * 3.5f) * (0.8f + 0.2f * sin_turns(t * 0.3f + (f32)j * 0.3f));
-                g_line(cx - hw + wb * 2.0f, y, cx + hw + wb * 2.0f, y, 1.6f, (0.3f - 0.05f * (f32)j) * ma);
-            }
-        }
-    }
-    /* RIPPLE: the pads are never quite still, and the rings go out from them */
-    {
-        int nr = 1 + (int)(ripple * 2.99f);
-        for (i = 0; i < 5; i++)
-            for (j = 0; j < nr; j++) {
-                f32 u = fractf(t * 0.16f + (f32)i * 0.23f + (f32)j / (f32)nr);
-                g_ring(PAD[i][0], PAD[i][1], PAD[i][2] + 3.0f + u * (16.0f + 22.0f * ripple), 1.0f, (0.1f + 0.5f * ripple) * (1.0f - u) * (0.6f + 0.4f * dim));
-            }
-    }
-    /* where the notes fell */
-    for (i = 0; i < NRIP; i++) {
-        Rip *r = &rip[i];
-        f32 u = r->age / life, big = (algo == 6 ? 1.7f : (algo == 4 ? 1.25f : 1.0f)), rad, fade;
-        int nr = 2 + (int)(ripple * 2.99f) + (algo == 6 ? 1 : 0);
-        if (u >= 1.0f) continue;
-        rad = 5.0f + (34.0f + 52.0f * ripple) * big * ease_out(u);
-        fade = (1.0f - u) * (1.0f - u);
-        for (j = 0; j < nr; j++) {
-            f32 rr = rad - (f32)j * (8.0f + 3.0f * big);
-            if (rr > 2.0f)
-                g_ring(r->x, r->y, rr, 1.8f - 0.3f * (f32)j, fade * (0.95f - 0.2f * (f32)j));
-        }
+    g_ellipse(120.0f, 120.0f, 80.0f, 58.0f, 1.4f, 0.25f);
+    for (i = 0; i < 4; i++) {
+        f32 rr = 18.0f + (f32)i * 13.0f + pulse * (4.0f + 5.0f * ripple);
+        g_ring(120.0f, 120.0f, rr, 1.0f, 0.18f + 0.12f * ripple);
     }
 
-    /* the fish, the deep ones dimmer and smaller */
-    Rv = kR * (1.0f - 0.2f * sink);
-    for (i = NFISH - 1; i >= 0; i--)
-        fish_draw(&fish[i], i, Rv, dim, linger);
-
-    /* SINK: what comes up */
-    {
-        int nb = (int)(sink * 12.0f + 0.5f);
-        for (i = 0; i < nb; i++) {
-            f32 sp = 0.22f + 0.2f * hsh((uint32_t)i + 500u), u = fractf(hsh((uint32_t)i + 510u) + t * sp);
-            uint32_t lap = (uint32_t)(int)(hsh((uint32_t)i + 510u) + t * sp) * 97u + (uint32_t)i;
-            f32 x = 20.0f + 200.0f * hsh(lap + 520u) + 2.0f * sin_turns(t * 0.7f + (f32)i), y = 20.0f + 200.0f * hsh(lap + 540u);
-            g_ring(x, y, 0.8f + 3.6f * u, 1.0f, sat(sink * 3.0f) * 0.75f * (u < 0.85f ? 1.0f : (1.0f - u) * 6.6f));
-            if (u > 0.5f)
-                g_ring(x + 5.0f, y + 3.0f, 0.6f + 2.0f * (u - 0.5f), 1.0f, sat(sink * 3.0f) * 0.5f * (1.0f - u) * 2.0f);
-        }
+    /* Three simple fish silhouettes; the tails wag and the fish drift slowly. */
+    for (i = 0; i < 3; i++) {
+        f32 x = 83.0f + (f32)i * 38.0f + 7.0f * sin_turns(t * (0.035f + 0.008f * (f32)i) + (f32)i * 0.31f);
+        f32 y = 104.0f + (f32)(i - 1) * 24.0f + bob * (0.4f + 0.2f * (f32)i);
+        f32 wag = 5.0f * sin_turns(t * 0.22f + (f32)i * 0.19f);
+        f32 tail[6] = {x - 17.0f, y, x - 31.0f, y - 12.0f + wag, x - 31.0f, y + 12.0f - wag};
+        f32 fin[6] = {x - 2.0f, y - 2.0f, x + 9.0f, y - 15.0f, x + 13.0f, y + 1.0f};
+        g_fill(tail, 3, 0.22f);
+        g_fill(fin, 3, 0.35f);
+        g_ellipse(x, y, 20.0f, 10.0f, 0.0f, 0.82f);
+        /* Red saddle markings and dark ink head: simple cut-paper shapes. */
+        g_ellipse(x + 3.0f, y - 1.0f, 8.0f, 9.0f, 0.0f, 0.24f);
+        g_ellipse(x + 13.0f, y, 6.0f, 8.0f, 0.0f, 0.48f);
+        g_disc(x + 14.0f, y - 2.0f, 1.8f, 0.96f);
+        g_line(x - 8.0f, y - 6.0f, x - 2.0f, y - 8.0f, 1.0f, 0.18f);
+        g_line(x - 8.0f, y + 6.0f, x - 2.0f, y + 8.0f, 1.0f, 0.18f);
+        g_ring(x, y + 15.0f, 5.0f + 9.0f * linger, 1.0f, 0.10f + 0.16f * lev);
     }
 
-    /* the stones at the edge */
+    /* A lotus-like pad and a single flower anchor the illustration. */
     {
-        static const f32 SA[] = {-2, -2, 48, -2, 55, 12, 44, 31, 17, 39, -2, 31};
-        static const f32 SB[] = {58, -2, 84, -2, 86, 9, 72, 15, 60, 9};
-        static const f32 SC[] = {242, 242, 186, 242, 181, 225, 196, 205, 224, 198, 242, 206};
-        static const f32 SD[] = {242, 196, 226, 190, 220, 172, 230, 160, 242, 160};
-        stone(SA, 6, 22.0f, 14.0f);
-        stone(SB, 5, 72.0f, 4.0f);
-        stone(SC, 6, 216.0f, 224.0f);
-        stone(SD, 5, 234.0f, 178.0f);
-    }
-    /* the pads, over the fish */
-    for (i = 0; i < 5; i++)
-        pad_draw(i, t, ripple);
-    frog_run(vis);
-    /* MALLET: the lotus. A bud for felt, wide open for wood. */
-    {
-        f32 cx = PAD[0][0] - 5.0f + (0.6f + 2.0f * ripple) * sin_turns(t * 0.11f), cy = PAD[0][1] + 4.0f + (0.6f + 2.0f * ripple) * sin_turns(t * 0.09f), o = bloom;
-        f32 turn = 0.02f * sin_turns(t * 0.07f);
-        for (i = 0; i < 9; i++)
-            petal(cx, cy, turn + (f32)i / 9.0f, 1.0f, 6.0f + 11.0f * o, 3.6f - 0.8f * o, 0.42f, 0.95f);
-        for (i = 0; i < 6; i++)
-            petal(cx, cy, turn + ((f32)i + 0.5f) / 6.0f, 0.5f, 4.0f + 6.0f * o, 2.6f - 0.4f * o, 0.72f, 1.0f);
-        g_mode(G_PAINT);
-        g_disc(cx, cy, 1.4f + 1.6f * o, 0.2f);
-        g_mode(G_MAX);
-        g_ring(cx, cy, 1.4f + 1.6f * o, 1.0f, 1.0f);
-    }
-    /* petals from a tree you cannot see, going where the water takes them */
-    for (i = 0; i < 6; i++) {
-        f32 x = fractf(hsh((uint32_t)i + 600u) + t * (0.006f + 0.006f * hsh((uint32_t)i + 610u))) * 270.0f - 15.0f;
-        f32 y = 14.0f + 212.0f * hsh((uint32_t)i + 620u) + 7.0f * sin_turns(t * 0.04f + (f32)i * 0.4f), an = t * (0.03f + 0.03f * hsh((uint32_t)i + 630u)) + (f32)i * 0.3f;
-        f32 c = cos_turns(an), s = sin_turns(an), q[8];
-        q[0] = x - c * 3.6f; q[1] = y - s * 3.6f; q[2] = x - s * 1.9f; q[3] = y + c * 1.9f;
-        q[4] = x + c * 3.6f; q[5] = y + s * 3.6f; q[6] = x + s * 1.9f; q[7] = y - c * 1.9f;
-        g_fill(q, 4, 0.8f);
-    }
-    /* the splash: MALLET throws the drops */
-    for (i = 0; i < NRIP; i++) {
-        Rip *r = &rip[i];
-        f32 u = r->age * (1.0f / 0.42f), big = algo == 4 ? 1.6f : 1.0f;
-        int nd = 4 + (int)(r->hard * 9.0f);
-        if (u >= 1.0f) continue;
-        for (j = 0; j < nd; j++) {
-            f32 an = ((f32)j + hsh((uint32_t)(i * 17 + j) + 700u) * 0.7f) / (f32)nd, far = (10.0f + 40.0f * r->hard * (0.5f + 0.5f * hsh((uint32_t)(i * 17 + j) + 720u))) * big * ease_out(u);
-            g_disc(r->x + cos_turns(an) * (4.0f + far), r->y + sin_turns(an) * (4.0f + far), (1.0f + 1.3f * r->hard) * (1.0f - u * 0.6f), (1.0f - u) * (0.5f + 0.5f * r->hard));
+        f32 cx = 166.0f, cy = 151.0f;
+        g_ellipse(cx, cy, 17.0f, 10.0f, 0.0f, 0.30f);
+        g_line(cx, cy, cx + 12.0f, cy - 6.0f, 1.0f, 0.48f);
+        for (i = 0; i < 7; i++) {
+            f32 a = (f32)i / 7.0f;
+            f32 px = 52.0f + 3.0f * cos_turns(a);
+            f32 py = 91.0f + 3.0f * sin_turns(a);
+            g_ellipse(px, py, 4.0f + 2.0f * pulse, 8.0f, 0.0f, 0.52f);
         }
-        g_disc(r->x, r->y, 3.0f * (1.0f - u) * big, 1.0f - u);
+        g_disc(52.0f, 91.0f, 3.0f, 0.20f);
     }
-    /* RAIN: it comes down harder the more you play */
-    {
-        f32 ra = algo == 7 ? mt : (vis->algo_prev == 7 ? 1.0f - mt : 0.0f);
-        if (ra > 0.02f) {
-            drop_acc += dt * (3.0f + 34.0f * lev);
-            while (drop_acc >= 1.0f) {
-                drop_acc -= 1.0f;
-                drop[drop_i].x = 6.0f + 228.0f * rng_f(vis->rng);
-                drop[drop_i].y = 6.0f + 228.0f * rng_f(vis->rng);
-                drop[drop_i].age = 0.0f;
-                drop_i = (drop_i + 1) % NDROP;
-            }
-            for (i = 0; i < NDROP; i++)
-                if (drop[i].age < 1.0f) {
-                    g_ring(drop[i].x, drop[i].y, 1.0f + 11.0f * ease_out(drop[i].age), 1.0f, ra * 0.7f * (1.0f - drop[i].age));
-                    if (drop[i].age < 0.25f)
-                        g_disc(drop[i].x, drop[i].y, 1.3f, ra * (1.0f - drop[i].age * 4.0f));
-                    drop[i].age += dt * 1.5f;
-                }
-        }
-    }
+    /* SINK darkens the water; notes briefly brighten the central ripple. */
+    if (sink > 0.02f)
+        g_ellipse(120.0f, 120.0f, 72.0f, 48.0f, 0.0f, 0.10f + 0.22f * sink);
+    g_disc(120.0f, 120.0f, 2.0f + 5.0f * lev, 0.75f);
+    frog_run(vis); /* retain KOI's five-note frog interaction */
 }
 
 const InstDef inst_koi = {
@@ -690,5 +593,5 @@ const InstDef inst_koi = {
     {"PAN", "TONGUE", "KALIMBA", "MARIMBA", "DROPS", "GAMELAN", "BOWL", "RAIN"},
     {{50, 30, 50, 8}, 0, {0, 60, 100, 78}, {0, 55, 0, 0}, {22, 5, 46, 55}, {0, 3, 1, 60}, {0, 0, 0}},
     0.3f,
-    koi_block, koi_note, koi_render, koi_post, koi_draw,
+    koi_block, koi_note, koi_render, koi_post, 0,
 };

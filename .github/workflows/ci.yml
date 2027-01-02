@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, easel-visual-intro]
 
 permissions:
   contents: read
@@ -32,6 +32,10 @@ jobs:
         run: |
           python3 -m pip install Pillow
           sudo apt-get install -y -qq libfribidi0
+      - name: Test the compact EASEL artwork decoder
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Icore tests/art4_test.c -o /tmp/art4_test
+          /tmp/art4_test
       - name: The core alone (port/host)
         run: tools/build_host.sh
       - name: The device app in fm1-base's host simulator
@@ -74,6 +78,26 @@ jobs:
           echo "AC79_SDK=$HOME/fw-AC79_AIoT_SDK" >> "$GITHUB_ENV"
       - name: Build the firmware (a development build)
         run: ./build.sh
+      # Keep the linker outputs even when build.sh rejects an oversized app image.
+      - name: List firmware outputs for size diagnostics
+        if: always()
+        run: |
+          if [ -d app/build ]; then
+            find app/build -maxdepth 1 -type f -printf '%f %s bytes\\n' | sort
+          else
+            echo "app/build was not created"
+          fi
+      - name: Preserve firmware diagnostics after a failed size check
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: easel-firmware-diagnostics
+          path: |
+            app/build/h1.elf
+            app/build/h1.bin
+            app/build/h1.dis
+            app/build/*.map
+          if-no-files-found: warn
       # for reading a crash record: its pc and rets are addresses in this table
       - name: Hashes, and where every function is
         run: |
@@ -129,4 +153,24 @@ jobs:
             app/build/h1.dis
             app/build/h1.sym
             app/build/firmware.json
+          if-no-files-found: error
+
+
+  rfm1-preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install clang for the WebAssembly preview
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+      - name: Build the browser-simulator firmware
+        run: tools/build_rfm1.sh easel-preview
+      - name: Upload the .rfm1 preview
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: easel-browser-preview
+          path: dist/h1.rfm1
           if-no-files-found: error

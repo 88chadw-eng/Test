@@ -1,13 +1,5 @@
-/* LAVA's ninth algorithm, HOOVER, and what it took: an instrument may have nine algorithms, so a part
- * (an instrument and its algorithm, what a recorded note remembers) is counted, not packed in bits, the
- * state is version 9 and a loop saved is version 2. Run by tests/run_tests.sh: the core alone.
- *
- *   ALGORITHM     LAVA turns through nine, every other instrument through eight
- *   HOOVER        sounds, about as loud as LAVA's other algorithms
- *   version 8     a 0.2.2 state loads: its knobs, its steps' and layers' parts read the old way
- *   slots         a version 9 state saved with fewer instruments: the ones after come up as new
- *   loop v1       a 0.2.2 loop loads, its notes' parts read the old way
- *   round trip    HOOVER, its knobs and a loop played on it come back from a save */
+/* Ninth algorithms and standalone LISSA: version 10 adds a seventeenth instrument while preserving
+ * version 9 saves, including the former URCHIN/LISSA algorithm and loop parts. */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +9,24 @@
 
 #define OLD_PART(inst, algo) ((uint8_t)(0x80u | ((uint32_t)(inst) << 3) | ((uint32_t)(algo) & 7u)))
 #define LAVA 9
+#define LISSA 16
+
+typedef struct H1V9Test {
+    uint32_t magic;
+    uint8_t version, inst;
+    int8_t octave;
+    uint8_t hud, keys[4], glo[4], seq[8];
+    InstParams ip[16];
+    uint8_t ink[16][3];
+    uint8_t ninst;
+    uint8_t rsv[4];
+    uint8_t steps[NSTEP][NSNOTE];
+    uint8_t step_part[NSTEP][NSNOTE];
+    uint8_t knob[16][NALGO][4];
+    uint8_t step_vel[NSTEP][NSNOTE];
+    uint8_t step_lay[NSTEP][NSNOTE];
+    Layer layer[NLAYER];
+} H1V9Test;
 
 static uint32_t ms;
 static int fails, checks;
@@ -63,6 +73,7 @@ static uint8_t blob[4096], lblob[H1_LOOP_MAX];
 
 int main(void)
 {
+    H1V9Test v9;
     const uint8_t *p;
     uint32_t size, lsize;
     int i, a;
@@ -70,10 +81,18 @@ int main(void)
 
     /* ---- ALGORITHM ---- */
     h1_init(44100);
+    CHECK(h1_instrument() == LISSA && h1_algorithm() == 0, "a fresh install opens on standalone LISSA");
     CHECK(NALGOS(LAVA) == 9 && !strcmp(insts[LAVA]->algo[8], "HOOVER"), "LAVA has nine algorithms, the ninth HOOVER");
     for (i = 0; i < NINST; i++)
-        if (i != LAVA)
-            CHECK(NALGOS(i) == 8, "every other instrument has eight");
+        if (i != LAVA && i != LISSA)
+            CHECK(NALGOS(i) == 8, "all legacy instruments retain eight algorithms");
+    CHECK(NALGOS(7) == 8 && !strcmp(insts[7]->algo[7], "CHAOS"), "URCHIN has exactly eight algorithms");
+    CHECK(NALGOS(LISSA) == 1 && !strcmp(insts[LISSA]->algo[0], "LISSA"), "LISSA is a separate one-algorithm instrument");
+    to(7, 7);
+    h1_encoder(H1_ENC_ALGO, 1);
+    CHECK(h1_algorithm() == 0, "URCHIN wraps from CHAOS to KEYS");
+    to(LISSA, 0);
+    CHECK(h1_instrument() == LISSA && h1_algorithm() == 0, "LISSA is independently selectable");
     to(LAVA, 7);
     h1_encoder(H1_ENC_ALGO, 1);
     CHECK(h1_algorithm() == 8, "on LAVA ALGORITHM turns on from QUAKE to HOOVER");
@@ -84,9 +103,10 @@ int main(void)
     CHECK(h1_algorithm() == 0, "on another instrument it goes round after the eighth");
     h1_control_set(H1_ENC_ALGO, 8);
     CHECK(h1_algorithm() == 7, "and cannot be set to a ninth");
-    CHECK(1u + 15u * NALGO + 8u <= 255u && PART_INST(PART(13, 8)) == 13 && PART_ALGO(PART(13, 8)) == 8 && !PART_SOME(0),
-          "a part fits sixteen instruments of nine in a byte, and 0 is none");
-    CHECK(!part_ok(PART(2, 8)) && part_ok(PART(LAVA, 8)), "a ninth algorithm is a part only where there is one");
+    CHECK(1u + 16u * NALGO <= 255u && PART_INST(PART(LISSA, 0)) == LISSA && PART_ALGO(PART(LISSA, 0)) == 0 && !PART_SOME(0),
+          "a part fits seventeen instruments in a byte, and 0 is none");
+    CHECK(!part_ok(PART(2, 8)) && part_ok(PART(LAVA, 8)) && part_ok(PART(LISSA, 0)) && !part_ok(PART(LISSA, 1)),
+          "LAVA keeps its ninth algorithm and LISSA has only its own algorithm");
 
     /* ---- HOOVER sounds, as loud as the rest ---- */
     for (a = 0; a < NALGO; a++) {
@@ -165,6 +185,13 @@ int main(void)
         CHECK(n > 0 && ok, "its notes' parts read the old way");
     }
 
+    /* ---- LISSA sounds and is saved independently ---- */
+    h1_init(44100);
+    to(LISSA, 0);
+    energy = 0.0;
+    h1_key(8, 1); go(500); h1_key(8, 0); go(250);
+    CHECK(energy > 0.0, "standalone LISSA renders sound");
+
     /* ---- HOOVER saved and back ---- */
     h1_init(44100);
     to(LAVA, 8);
@@ -176,7 +203,7 @@ int main(void)
     tap(H1_BTN_PLAY);
     go(100);
     p = (const uint8_t *)h1_state(&size);
-    CHECK(size == sizeof(H1State), "the state is version 9's size");
+    CHECK(size == sizeof(H1State), "the state is version 10's size");
     memcpy(blob, p, size);
     p = (const uint8_t *)h1_loop(&lsize);
     memcpy(lblob, p, lsize);
@@ -195,22 +222,50 @@ int main(void)
     go(1500);
     CHECK(energy > 0.0, "and it plays");
 
-    /* ---- a version 9 state saved with fewer instruments than there are now (as a 0.3.0 state will be once
-     * instruments are added): the ones after come up as new, the rest as saved ---- */
+    /* ---- version 9 migration: move the former URCHIN/LISSA algorithm to instrument 16 ---- */
     h1_init(44100);
-    to(12, 2);
-    h1_midi(0xB0, 21, 0);
-    to(11, 4);
-    h1_midi(0xB0, 22, 0);
-    memcpy(blob, h1_state(&size), size);
-    CHECK(size == 3344u, "a version 9 state is 3344 bytes");
-    ((H1State *)(void *)blob)->ninst = 12;
+    {
+        const H1State *now = (const H1State *)h1_state(&size);
+        memset(&v9, 0, sizeof v9);
+        memcpy(&v9, now, offsetof(H1State, ip));
+        memcpy(v9.ip, now->ip, sizeof v9.ip);
+        memcpy(v9.ink, now->ink, sizeof v9.ink);
+        v9.ninst = 16;
+        memcpy(v9.rsv, now->rsv, sizeof v9.rsv);
+        memcpy(v9.steps, now->steps, sizeof v9.steps);
+        memcpy(v9.step_part, now->step_part, sizeof v9.step_part);
+        memcpy(v9.knob, now->knob, sizeof v9.knob);
+        memcpy(v9.step_vel, now->step_vel, sizeof v9.step_vel);
+        memcpy(v9.step_lay, now->step_lay, sizeof v9.step_lay);
+        memcpy(v9.layer, now->layer, sizeof v9.layer);
+    }
+    v9.version = 9;
+    v9.inst = 7;
+    v9.ip[7].algo = 8;
+    v9.knob[7][8][0] = 73;
+    v9.knob[7][8][1] = 61;
+    v9.step_part[3][0] = PART(7, 8);
+    v9.steps[3][0] = 62;
+    v9.layer[4].part = PART(7, 8);
+    memcpy(blob, &v9, sizeof v9);
+    CHECK(sizeof v9 == 3344u, "version 9 retains its original 3344-byte layout");
     h1_init(44100);
-    CHECK(h1_state_load(blob, size) == 0, "it loads");
-    CHECK(st.knob[11][4][2] == 0 && h1_instrument() == 11 && h1_algorithm() == 4, "the twelve as saved");
-    CHECK(st.ip[12].algo == 0 && !memcmp(st.knob[12][2], insts[12]->def.knob0, 4) && st.ink[12][0] == insts[12]->ink[0],
-          "the thirteenth as new");
-    CHECK(st.ninst == NINST, "and the count is now's");
+    CHECK(h1_state_load(blob, sizeof v9) == 0, "version 9 state loads");
+    CHECK(h1_instrument() == LISSA && h1_algorithm() == 0, "former selected LISSA opens as standalone instrument");
+    CHECK(st.knob[LISSA][0][0] == 73 && st.knob[LISSA][0][1] == 61, "former LISSA knob settings migrate");
+    CHECK(st.step_part[3][0] == PART(LISSA, 0) && st.layer[4].part == PART(LISSA, 0),
+          "step and layer parts migrate to standalone LISSA");
+    CHECK(st.ninst == NINST, "instrument count upgrades to seventeen");
+
+    /* A version-2 loop can also carry the old counted URCHIN/LISSA part. */
+    memset(lblob, 0, sizeof lblob);
+    lblob[0] = 0x48; lblob[1] = 0x31; lblob[2] = 0x4c; lblob[3] = 0x50;
+    lblob[4] = 2; lblob[6] = 1; lblob[8] = 0xe0; lblob[9] = 1;
+    lblob[14] = 60; lblob[15] = 1; lblob[16] = PART(7, 8); lblob[18] = 100;
+    h1_init(44100);
+    CHECK(h1_loop_load(lblob, 20) == 0, "legacy version-2 LISSA loop loads");
+    p = (const uint8_t *)h1_loop(&lsize);
+    CHECK(lsize >= 20 && p[16] == PART(LISSA, 0), "legacy loop event is reassigned to standalone LISSA");
 
     printf("ninth: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

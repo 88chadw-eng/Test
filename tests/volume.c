@@ -214,6 +214,7 @@ int main(void)
     }
 
     h1_init(44100);
+    inst(0);                                     /* this fixture uses COZY as its known starting instrument */
     go(100);
 
     /* ---- as it comes ---- */
