@@ -122,32 +122,60 @@ static void midi_in(void)
 }
 
 
-/* Oddball: connect automatically to the first advertised Bluetooth MIDI device.
+/* Match the advertised name rather than connecting to an arbitrary nearby MIDI device. */
+static int oddball_name(const char *name)
+{
+    static const char wanted[] = "oddball";
+    int i;
+    if (!name || !name[0])
+        return 0;
+    for (; *name; name++) {
+        for (i = 0; wanted[i]; i++) {
+            char c = name[i];
+            if (!c)
+                break;
+            if (c >= 'A' && c <= 'Z')
+                c = (char)(c - 'A' + 'a');
+            if (c != wanted[i])
+                break;
+        }
+        if (!wanted[i])
+            return 1;
+    }
+    return 0;
+}
+
+/* Oddball only: scan the platform's MIDI-service results and connect by its advertised name.
  * ble_central=3 starts without pairing storage; encrypted-bond support can follow if needed. */
 void app_loop(void)
 {
-    static uint8_t scanning, ready;
+    static uint8_t ready;
     int state = plat_ble_device();
     if (state == BLE_DEV_READY) {
         if (!ready)
             h1_toast("ODDBALL CONNECTED");
         ready = 1;
-        scanning = 0;
         return;
     }
     if (ready) {
         h1_toast("ODDBALL DISCONNECTED");
         ready = 0;
     }
-    if (state == BLE_DEV_OFF) {
-        if (!scanning) {
-            plat_ble_scan(1);
-            scanning = 1;
+    if (state == BLE_DEV_OFF)
+        plat_ble_scan(1);
+    else if (state == BLE_DEV_SCANNING) {
+        int i;
+        for (i = 0; i < 8; i++) {
+            char name[21] = {0};
+            int rssi;
+            if (!plat_ble_found(i, name, &rssi))
+                break;
+            if (oddball_name(name)) {
+                (void)rssi;
+                if (plat_ble_connect(i) == 0)
+                    break;
+            }
         }
-    }
-    if (state == BLE_DEV_SCANNING && plat_ble_found(0, 0, 0)) {
-        if (plat_ble_connect(0) == 0)
-            scanning = 0;
     }
 }
 
