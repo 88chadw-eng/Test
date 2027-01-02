@@ -110,6 +110,12 @@ void eng_post_note(int on, int note, int vel, int from_midi)
          ((uint32_t)iclamp(vel, 1, 127) << 16) | (from_midi ? 1u << 23 : 0u));
 }
 
+void eng_post_tap_note(int note, int vel)
+{
+    post(((uint32_t)EV_TAP_ON << 8) | ((uint32_t)note & 127u) |
+         ((uint32_t)iclamp(vel, 1, 127) << 16));
+}
+
 /* ---- MIDI out: what is played on the keys, the arpeggiator and the sequencer, on channel 1 (or MIDI's
  * CHAN). Not what came in over MIDI (a computer that sends a note in would hear it echoed back). ------ */
 void (*eng_midi_fn)(uint8_t status, uint8_t d1, uint8_t d2);
@@ -270,6 +276,7 @@ static void voice_on_part(int note, int part, int seq, int lay, int vel)
     ir[inst].last_pitch = (f32)note;
     v->note = (uint8_t)note;
     v->gate = 1;
+    v->tap = 0;
     v->stage = 1;
     v->age = 0.0f;
     v->stamp = ++stamp_ctr;
@@ -302,6 +309,25 @@ static void voice_off_part(int note, int part, int lay)   /* the sequencer lets 
 }
 
 static void voice_on(int note, int vel) { voice_on_part(note, live_part(), 0, 0, vel); }
+
+/* Start through the normal allocator and instrument, then mark this exact newest voice
+ * for its own fast-attack, exponential one-shot envelope. */
+static void voice_on_tap(int note, int vel)
+{
+    uint32_t newest = 0;
+    int i, found = -1, part = live_part();
+    voice_on_part(note, part, 0, 0, vel);
+    for (i = 0; i < NVOICE; i++)
+        if (voices[i].stage && voices[i].note == note && voices[i].part == part &&
+            voices[i].stamp >= newest) {
+            newest = voices[i].stamp;
+            found = i;
+        }
+    if (found >= 0) {
+        voices[found].tap = 1;
+        voices[found].gate = 0;
+    }
+}
 
 /* a note played by hand, or by the arpeggiator, ends: whatever algorithm it began on */
 static void voice_off(int note)
@@ -1399,6 +1425,7 @@ static void handle(uint32_t e)
     int type = (int)(e >> 8 & 255u), a = (int)(e & 255u), vel = (int)(e >> 16 & 127u), midi = (int)(e >> 23 & 1u);
     switch (type) {
     case EV_NOTE_ON: live_note(a & 127, 1, vel ? vel : 127, midi); break;
+    case EV_TAP_ON: voice_on_tap(a & 127, vel ? vel : 127); break;
     case EV_NOTE_OFF: live_note(a & 127, 0, 0, midi); break;
     case EV_PANIC: panic(a & 1); cue_p = 0; break;
     case EV_CUE: cue_start(a); break;
@@ -1803,7 +1830,22 @@ static void voice_block(int i)
 {
     Voice *v = &voices[i];
     f32 e0 = v->env;
-    switch (v->stage) {
+    if (v->tap) {
+        /* CTRL samples per block: ~2.5 ms linear attack, then ~155 ms exponential decay. */
+        if (v->stage == 1) {
+            v->env += vj.dt * 400.0f;
+            if (v->env >= 1.0f) {
+                v->env = 1.0f;
+                v->stage = 4;
+            }
+        } else {
+            v->env -= v->env * (vj.dt * 6.45f) + 0.00002f;
+            if (v->env <= 0.0003f) {
+                v->env = 0.0f;
+                v->tap = 0;
+            }
+        }
+    } else switch (v->stage) {
     case 1:
         v->env += vj.att;
         if (v->env >= 1.0f) {

@@ -531,6 +531,70 @@ static APART void draw_layview(void)
     }
 }
 
+
+/* The ODD Ball (channel 1). Notes: 0 tap, 1 shake, 2 twist. CC: 0 shake, 1 twist, 2 freefall, 3..5 orientation
+ * X, Y, Z, 6 movement. CC7 is MIDI volume and is dropped. The numbers are a third party's, not ODD's own. */
+static uint8_t odd_cc[4];                        /* last value acted on for K1..K4, +1 (0: none yet) */
+
+static void oddball_hit(int lo, int vel)         /* a random scale note in the two octaves from lo */
+{
+    int note, count = 0, pick;
+    for (note = lo; note < lo + 24; note++)
+        count += scale_snap(note) == note;
+    if (!count)
+        return;
+    pick = (int)(rng_next(&eng_rng) % (uint32_t)count);
+    for (note = lo; note < lo + 24; note++)
+        if (scale_snap(note) == note && !pick--) {
+            eng_post_tap_note(note, vel);        /* a one-shot: the ball's note-off is not needed */
+            return;
+        }
+}
+
+/* Only a change moves a knob, so a ball lying still leaves the panel's knobs alone. The first reading is
+ * where the ball happens to be, and is only noted. No MIDI out and no save: it streams all the time. */
+static void oddball_knob(int i, int v)
+{
+    int was = odd_cc[i] - 1;
+    if (was >= 0 && v - was < 2 && was - v < 2 && v != 0 && v != 127)
+        return;                                  /* jitter */
+    odd_cc[i] = (uint8_t)(v + 1);
+    if (was < 0 || was == v)
+        return;
+    KNOBS_NOW(st.inst)[i] = (uint8_t)((v * 100 + 63) / 127);
+    knob_touch[i] = 0.0f;
+}
+
+void h1_oddball_midi(uint8_t status, uint8_t d1, uint8_t d2)
+{
+    uint8_t type = status & 0xF0u;
+    d1 &= 127u;
+    d2 &= 127u;
+    if (type == 0x90u && d2) {
+        if (d1 <= 2)                             /* tap: middle, shake: low, twist: high */
+            oddball_hit(d1 == 0 ? 48 : d1 == 1 ? 36 : 72, d2);
+    } else if (type == 0xB0u) {
+        if (d1 == 0)
+            eng_wheel = (f32)d2 * (1.0f / 127.0f);              /* shake: vibrato */
+        else if (d1 == 1)
+            eng_bend = (f32)d2 * (2.0f / 127.0f);               /* twist: bend up to 2 semitones */
+        else if (d1 == 2)
+            eng_post(EV_SUSTAIN, d2 >= 64u);                    /* in the air: sustain */
+        else if (d1 >= 3 && d1 <= 6)
+            oddball_knob(d1 - 3, d2);                           /* X, Y, Z, movement: K1..K4 */
+    }
+}
+
+void h1_oddball_gone(void)
+{
+    int i;
+    eng_wheel = 0.0f;
+    eng_bend = 0.0f;
+    eng_post(EV_SUSTAIN, 0);
+    for (i = 0; i < 4; i++)
+        odd_cc[i] = 0;
+}
+
 SMALL void h1_key(int key, int down)
 {
     if (key < 0 || key >= H1_NKEYS)
