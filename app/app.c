@@ -126,20 +126,19 @@ static void midi_in(void)
  * ble_central=3 starts without pairing storage; encrypted-bond support can follow if needed. */
 void app_loop(void)
 {
-    static uint8_t scanning, connecting, ready;
+    static uint8_t scanning, ready;
     int state = plat_ble_device();
     if (state == BLE_DEV_READY) {
         if (!ready)
             h1_toast("ODDBALL CONNECTED");
         ready = 1;
-        scanning = connecting = 0;
+        scanning = 0;
         return;
     }
     if (ready) {
         h1_toast("ODDBALL DISCONNECTED");
         ready = 0;
     }
-    connecting = 0;
     if (state == BLE_DEV_OFF) {
         if (!scanning) {
             plat_ble_scan(1);
