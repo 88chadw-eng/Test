@@ -23,8 +23,7 @@
  *   OCT- OCT+  octave; both, back to the middle
  */
 #include "internal.h"
-#include "art4.h"
-#include "cozy_art_data.h"
+#include "art_screens.h"
 
 /* ---- pages ------------------------------------------------------------------------------ */
 static const char *const O_ARPMODE[] = {"OFF", "UP", "DOWN", "UPDN", "RAND", "ORDER", "CHORD"};
@@ -157,7 +156,7 @@ static uint8_t btn_fired[H1_NBTN];
 static uint16_t pal[256];
 static uint8_t pal_key[5];
 static uint8_t pal_inst = 255;
-static const H1Art4 cozy_art = {cozy_art_data, 64, 42};
+static uint8_t pal_art;
 static uint32_t prev_w[FB_W * FB_H / 4] H1_POOL;   /* what the panel shows now; words, as the framebuffer is */
 #define prev_fb ((uint8_t *)prev_w)
 static int force_full = 1;
@@ -1137,7 +1136,8 @@ static APART void build_palette(void)
     };
     f32 bright = (f32)st.glo[3] * 0.01f;
     int i;
-    if (pal_key[3] == st.glo[3] && pal_key[4] && pal_inst == st.inst)
+    if (pal_key[3] == st.glo[3] && pal_key[4] && pal_inst == st.inst &&
+        pal_art == (page == PG_HOME && !opt[OPT_ANIM]))
         return;
     pal_key[0] = pal_key[1] = pal_key[2] = 0;
     pal_key[3] = st.glo[3];
@@ -1157,53 +1157,15 @@ static APART void build_palette(void)
         b = (uint32_t)(lerpf((f32)stop[k][2], (f32)stop[k + 1][2], t) + 0.5f);
         pal[i] = (uint16_t)(((r * 31u / 255u) << 11) | ((g * 63u / 255u) << 5) | (b * 31u / 255u));
     }
-    /* COZY uses its own original 16-colour screen-print palette. */
-    if (st.inst == 0)
-        for (i = 0; i < 16; i++)
-            pal[i] = h1_art4_colour(&cozy_art, (uint8_t)i);
+    /* the home screen's picture takes the lowest entries; the pages keep the ink ramp */
+    pal_art = page == PG_HOME && !opt[OPT_ANIM];
+    if (pal_art)
+        for (i = 0; i < ART_COLOURS; i++)
+            pal[i] = (uint16_t)(((art_rgb[i][0] * 31u / 255u) << 11) | ((art_rgb[i][1] * 63u / 255u) << 5) |
+                                (art_rgb[i][2] * 31u / 255u));
     force_full = 1;
 }
 
-/* ---- EASEL panel language ---------------------------------------------------------------
- * A stronger Music Easel-inspired fascia: blue nameplate, vermilion signal rule and paired
- * patch bays. Drawn beneath the instrument art so the animated voice remains the focal point. */
-static void draw_easel_panel(void)
-{
-    int i;
-    f32 pulse = 0.42f + 0.12f * sin_turns(tsec * 0.08f);
-    g_mode(G_MAX);
-    g_dim(1.0f);
-    /* Deep-blue header and the narrow vermilion rule make the identity unmistakable. */
-    g_rect(0.0f, 0.0f, 240.0f, 27.0f, 0.34f);
-    g_rect(0.0f, 26.0f, 240.0f, 3.0f, 0.67f);
-    {
-        char id[8];
-        g_text(14.0f, 14.0f, "EASEL-1  /", 8.0f, 1.2f, 1.0f, 0);
-        g_text(65.0f, 14.0f, insts[st.inst]->name, 8.0f, 1.2f, 1.0f, 0);
-        put_i(id, st.inst + 1);
-        g_text(226.0f, 14.0f, id, 8.0f, 1.0f, 1.0f, 2);
-    }
-    /* Cream-coloured side rails and engraved bay dividers. */
-    g_rect(0.0f, 29.0f, 12.0f, 195.0f, 0.92f);
-    g_rect(228.0f, 29.0f, 12.0f, 195.0f, 0.92f);
-    g_line(13.0f, 32.0f, 13.0f, 224.0f, 1.0f, 0.24f);
-    g_line(227.0f, 32.0f, 227.0f, 224.0f, 1.0f, 0.24f);
-    for (i = 0; i < 5; i++) {
-        f32 y = 48.0f + (f32)i * 39.0f;
-        g_ring(6.0f, y, 3.4f, 1.0f, pulse);
-        g_disc(6.0f, y, 1.0f, 0.12f);
-        g_ring(234.0f, y, 3.4f, 1.0f, pulse);
-        g_disc(234.0f, y, 1.0f, 0.12f);
-    }
-    /* Lower rail echoes the Easel keyboard's alternating white and red keys. */
-    g_rect(0.0f, 226.0f, 240.0f, 14.0f, 0.92f);
-    for (i = 0; i < 12; i++) {
-        f32 x = 14.0f + (f32)i * 18.0f;
-        g_rect(x, 228.0f, 16.0f, 9.0f, (i == 0 || i == 3 || i == 6 || i == 9) ? 0.67f : 1.0f);
-        g_line(x, 228.0f, x, 237.0f, 1.0f, 0.20f);
-    }
-    g_line(14.0f, 239.0f, 226.0f, 239.0f, 1.0f, 0.18f);
-}
 
 /* ---- drawing ---------------------------------------------------------------------------- */
 static void draw_name(void)
@@ -1533,18 +1495,21 @@ static void draw_easel_intro(void)
     g_dim(1.0f);
 }
 
-/* COZY's original 240x157 illustration, reduced with nearest-neighbour sampling
- * into the 212x139 clear well between the EASEL panel rails. Palette indices
- * address the first 16 entries installed by build_palette(). */
-static void draw_cozy_art(void)
+/* the instrument's picture, borderless, filling the screen */
+static void draw_art(int inst)
 {
+    const uint8_t *p = art_rle + art_off[inst];
     int x, y;
-    for (y = 0; y < 139; y++) {
-        uint16_t sy = (uint16_t)((y * 42) / 139);
-        for (x = 0; x < 212; x++) {
-            uint16_t sx = (uint16_t)((x * 64) / 212);
-            g_fb[(43 + y) * FB_W + 14 + x] = h1_art4_index(&cozy_art, sx, sy);
+    for (y = 0; y < FB_H; y += 2) {
+        uint8_t *row = &g_fb[y * FB_W];
+        G_POLL();
+        for (x = 0; x < FB_W; p++) {
+            int n = 2 * ((*p >> 4) + 1);
+            while (n--)
+                row[x++] = (uint8_t)(*p & 15u);
         }
+        for (x = 0; x < FB_W; x++)
+            row[FB_W + x] = row[x];
     }
 }
 
@@ -1607,15 +1572,12 @@ void ui_frame(uint32_t now_ms)
     g_dim(1.0f);
     g_origin(0.0f, 0.0f);
     if (page == PG_HOME) {
-        draw_easel_panel();
         /* the art sits back while the name is up, then comes forward */
         g_dim(name_t < 0.55f ? 0.3f : 0.3f + 0.7f * smooth01((name_t - 0.55f) / 0.4f));
         if (opt[OPT_ANIM])                       /* SETUP ANIM OFF: no picture, the name and the algorithm still */
             draw_still();
         else {
-            insts[st.inst]->draw(&vis);
-            if (st.inst == 0)
-                draw_cozy_art();
+            draw_art(st.inst);
         }
         g_dim(1.0f);
         g_mode(G_MAX);
