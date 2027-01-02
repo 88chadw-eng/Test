@@ -35,6 +35,7 @@ static void defaults(void)
     st.seq[4] = 1;                               /* steps of 1/16 */
     st.seq[6] = 1;                               /* LAYERS: record, change instrument, record over it */
     st.ninst = NINST;
+    st.inst = 16;                              /* LISSA is the first instrument on a fresh install */
     for (i = 0; i < NINST; i++)
         inst_default(i);
 }
@@ -102,7 +103,7 @@ const void *h1_state(uint32_t *size)
 }
 
 /* Take a saved blob. Call it right after h1_init, before the audio starts. Anything that does not
- * look like a state of this version or of one it can read (4, 5, 6 and 8) is refused, and every value is clamped to
+ * look like a state of this version or of one it can read (4, 5, 6, 8 and 9) is refused, and every value is clamped to
  * its range.
  *
  * The blob is bytes at any address: it is copied out a byte at a time and nothing is read from it as
@@ -112,7 +113,23 @@ typedef char v4_is_664_bytes[H1_VERSION_4_SIZE == 664u ? 1 : -1];   /* what the 
 typedef char v5_is_920_bytes[H1_VERSION_5_SIZE == 920u ? 1 : -1];   /* must not move with the layout */
 typedef char v6_is_1880_bytes[H1_VERSION_6_SIZE == 1880u ? 1 : -1];
 typedef char v8_is_3160_bytes[H1_VERSION_8_SIZE == 3160u ? 1 : -1];
-typedef char v9_is_3344_bytes[sizeof(H1State) == 3344u ? 1 : -1];
+typedef struct H1V9 {
+    uint32_t magic;
+    uint8_t version, inst;
+    int8_t octave;
+    uint8_t hud, keys[4], glo[4], seq[8];
+    InstParams ip[16];
+    uint8_t ink[16][3];
+    uint8_t ninst;
+    uint8_t rsv[4];
+    uint8_t steps[NSTEP][NSNOTE];
+    uint8_t step_part[NSTEP][NSNOTE];
+    uint8_t knob[16][NALGO][4];
+    uint8_t step_vel[NSTEP][NSNOTE];
+    uint8_t step_lay[NSTEP][NSNOTE];
+    Layer layer[NLAYER];
+} H1V9;
+typedef char v9_is_3344_bytes[sizeof(H1V9) == 3344u ? 1 : -1];
 typedef char old_head_is_the_same[offsetof(H1Old, ip) == offsetof(H1State, ip) ? 1 : -1];
 typedef char the_slots_hold_the_instruments[NINST <= NSLOT && NSLOT * NALGO < 255 ? 1 : -1];
 typedef char meta_holds_the_layers[H1_META_N == 6 + 3 * NLAYER ? 1 : -1];
@@ -173,7 +190,7 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
     int i, j, pg, a, had;
     if (!blob)
         return -1;
-    was = size == sizeof st ? H1_VERSION : size == H1_VERSION_8_SIZE ? 8u : size == H1_VERSION_6_SIZE ? 6u
+    was = size == sizeof st ? H1_VERSION : size == sizeof(H1V9) ? 9u : size == H1_VERSION_8_SIZE ? 8u : size == H1_VERSION_6_SIZE ? 6u
         : size == H1_VERSION_5_SIZE ? 5u : size == H1_VERSION_4_SIZE ? 4u : 0u;
     if (!was)
         return -1;
@@ -184,6 +201,36 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
     if (was == H1_VERSION) {
         bytes(d, b, (uint32_t)sizeof st);
         had = st.ninst < NINST ? st.ninst : NINST;
+    } else if (was == 9u) {
+        for (n = 0; n < sizeof st; n++) d[n] = 0;
+        bytes(d, b, (uint32_t)offsetof(H1V9, ip));
+        bytes(st.ip, b + offsetof(H1V9, ip), sizeof(((H1V9 *)0)->ip));
+        bytes(st.ink, b + offsetof(H1V9, ink), 16u * 3u);
+        st.ninst = b[offsetof(H1V9, ninst)];
+        bytes(st.rsv, b + offsetof(H1V9, rsv), sizeof st.rsv);
+        bytes(st.steps, b + offsetof(H1V9, steps), sizeof st.steps);
+        bytes(st.step_part, b + offsetof(H1V9, step_part), sizeof st.step_part);
+        bytes(st.knob, b + offsetof(H1V9, knob), 16u * NALGO * 4u);
+        bytes(st.step_vel, b + offsetof(H1V9, step_vel), sizeof st.step_vel);
+        bytes(st.step_lay, b + offsetof(H1V9, step_lay), sizeof st.step_lay);
+        bytes(st.layer, b + offsetof(H1V9, layer), sizeof st.layer);
+        /* Old version 9 could have fewer populated slots: restore their defaults before the new slot. */
+        had = st.ninst < 16 ? st.ninst : 16;
+        for (i = had; i < 16; i++) inst_default(i);
+        /* LISSA used to be URCHIN algorithm 8. Move its settings and every saved part to the new slot. */
+        inst_default(16);                       /* new instrument's own envelope, mix and page defaults */
+        for (j = 0; j < 4; j++) st.knob[16][0][j] = st.knob[7][8][j];
+        if (st.inst == 7 && st.ip[7].algo == 8) st.inst = 16;
+        if (st.ip[7].algo == 8) st.ip[7].algo = 0;
+        for (i = 0; i < NSTEP; i++)
+            for (j = 0; j < NSNOTE; j++)
+                if (st.step_part[i][j] == PART(7, 8)) st.step_part[i][j] = PART(16, 0);
+        for (i = 0; i < NLAYER; i++)
+            if (st.layer[i].part == PART(7, 8)) st.layer[i].part = PART(16, 0);
+        had = 17;
+        st.ink[16][0] = insts[16]->ink[0];
+        st.ink[16][1] = insts[16]->ink[1];
+        st.ink[16][2] = insts[16]->ink[2];
     } else {
         /* An older state, of fourteen instruments of eight algorithms: each of its tables goes to the start
          * of this one's, and its parts are counted now. Before version 8 a step's notes have no velocity
@@ -247,7 +294,7 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
     opt_unpack();                                /* (0.3.0 and before kept zeros there: every setting as it was) */
     st.ninst = NINST;
     st.version = H1_VERSION;
-    if (st.inst >= NINST) st.inst = 0;
+    if (st.inst >= NINST) st.inst = 16;
     st.octave = (int8_t)iclamp(st.octave, -2, 2);
     st.hud &= 1;
     for (i = 0; i < NINST; i++) {
@@ -380,7 +427,7 @@ SMALL const void *h1_loop_export(uint32_t *size, uint8_t meta[H1_META_N])
 int h1_loop_load(const void *blob, uint32_t size)
 {
     const uint8_t *b = (const uint8_t *)blob;
-    uint32_t at = size >= 12u ? 12u + 8u * ((uint32_t)b[6] | (uint32_t)b[7] << 8) : size, i;
+    uint32_t at = size >= 12u ? 12u + 8u * ((uint32_t)b[6] | (uint32_t)b[7] << 8) : size, i, j;
     int r;
     uint32_t np = sizeof song_parts / sizeof song_parts[0];
     songp.on = songp.n = 0;
@@ -391,6 +438,13 @@ int h1_loop_load(const void *blob, uint32_t size)
             np--;                                /* (0.3.3's: no parts) */
         for (at += 4u, i = 0; i < np; at += song_parts[i].n, i++)
             bytes(song_parts[i].p, b + at, song_parts[i].n);
+        /* Version-2 loops and their attached song used PART(URCHIN, LISSA). Move all song references
+         * before song_tidy validates them against URCHIN's now-eight algorithms. */
+        for (i = 0; i < NSTEP; i++)
+            for (j = 0; j < NSNOTE; j++)
+                if (st.step_part[i][j] == PART(7, 8)) st.step_part[i][j] = PART(16, 0);
+        for (i = 0; i < NLAYER; i++)
+            if (st.layer[i].part == PART(7, 8)) st.layer[i].part = PART(16, 0);
         song_tidy();                             /* (the record's song before its notes: they name its layers) */
     }
     r = eng_loop_load(b, size);
