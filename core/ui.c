@@ -528,17 +528,10 @@ static APART void draw_layview(void)
     }
 }
 
-static int oddball_note = -1;
-static uint32_t oddball_off_ms;
 
 void h1_oddball_tap(void)
 {
     int note, count = 0, pick;
-    /* End the previous tap before starting another: no overlapping held tap notes. */
-    if (oddball_note >= 0) {
-        eng_post(EV_NOTE_OFF, oddball_note);
-        oddball_note = -1;
-    }
     /* Choose uniformly from scale notes in a two-octave register. */
     for (note = 48; note <= 83; note++)
         if (scale_snap(note) == note)
@@ -554,9 +547,7 @@ void h1_oddball_tap(void)
     }
     if (note > 83)
         return;
-    oddball_note = note;
-    oddball_off_ms = now + 72u;  /* short strike: the instrument's release supplies the drum-like tail */
-    eng_post_note(1, note, 118, 0);  /* firm transient, then a short gate */
+    eng_post_tap_note(note, 118);  /* fast attack and self-decaying drum-like envelope */
 }
 
 SMALL void h1_key(int key, int down)
@@ -1506,10 +1497,6 @@ void ui_frame(uint32_t now_ms)
     f32 dt;
     int i;
     now = now_ms;
-    if (oddball_note >= 0 && (int32_t)(now - oddball_off_ms) >= 0) {
-        eng_post(EV_NOTE_OFF, oddball_note);
-        oddball_note = -1;
-    }
     dt = clampf((f32)(now - last_ms) * 0.001f, 0.001f, 0.05f);
     if (!frame_n)
         dt = 0.016f;
