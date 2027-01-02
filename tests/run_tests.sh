@@ -35,6 +35,9 @@ ASAN_OPTIONS=detect_leaks=0 build/h1layers
     core/*.c tests/knobs.c -o build/h1knobs -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1knobs
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/oddball.c -o build/h1oddball -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1oddball
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/volume.c -o build/h1volume -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1volume
 # 0.2.2: the limiter, velocity, each layer's own settings, the loop saved, MIDI out, a 0.2.1 state
