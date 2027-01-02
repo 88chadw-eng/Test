@@ -146,10 +146,8 @@ void app_loop(void)
         }
     }
     if (state == BLE_DEV_SCANNING && plat_ble_found(0, 0, 0)) {
-        if (plat_ble_connect(0) == 0) {
-            connecting = 1;
+        if (plat_ble_connect(0) == 0)
             scanning = 0;
-        }
     }
 }
 
