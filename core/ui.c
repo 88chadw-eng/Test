@@ -555,8 +555,8 @@ void h1_oddball_tap(void)
     if (note > 83)
         return;
     oddball_note = note;
-    oddball_off_ms = now + 180u;
-    eng_post_note(1, note, 104, 0);
+    oddball_off_ms = now + 72u;  /* short strike: the instrument's release supplies the drum-like tail */
+    eng_post_note(1, note, 118, 0);  /* firm transient, then a short gate */
 }
 
 SMALL void h1_key(int key, int down)
