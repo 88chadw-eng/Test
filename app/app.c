@@ -106,10 +106,51 @@ static void midi_in(void)
     uint32_t pkt;
     int port;
     while (plat_midi_in(&pkt, &port)) {
-        if (((pkt >> 8) & 0xF0u) == 0xB0u && ((pkt >> 16) & 0xFFu) == 119u)
+        uint32_t from = plat_midi_in_from();
+        uint8_t status = (uint8_t)(pkt >> 8);
+        uint8_t d1 = (uint8_t)(pkt >> 16);
+        uint8_t d2 = (uint8_t)(pkt >> 24);
+        if (from == TO_BLE_DEV && (status & 0xF0u) == 0x90u && d1 == 0u && d2 != 0u)
+            h1_oddball_tap();                               /* Oddball note 0 is a tap, not a pitched note */
+        else if (from == TO_BLE_DEV && (status & 0xF0u) == 0xB0u) {
+            /* Gesture CCs stay separate until their assignments are verified. */
+        } else if ((status & 0xF0u) == 0xB0u && d1 == 119u)
             pf_ask = 1;                                     /* (see "how long things take") */
         else
-            h1_midi((uint8_t)(pkt >> 8), (uint8_t)(pkt >> 16), (uint8_t)(pkt >> 24));
+            h1_midi(status, d1, d2);
+    }
+}
+
+
+/* Oddball: connect automatically to the first advertised Bluetooth MIDI device.
+ * ble_central=3 starts without pairing storage; encrypted-bond support can follow if needed. */
+void app_loop(void)
+{
+    static uint8_t scanning, connecting, ready;
+    int state = plat_ble_device();
+    if (state == BLE_DEV_READY) {
+        if (!ready)
+            h1_toast("ODDBALL CONNECTED");
+        ready = 1;
+        scanning = connecting = 0;
+        return;
+    }
+    if (ready) {
+        h1_toast("ODDBALL DISCONNECTED");
+        ready = 0;
+    }
+    connecting = 0;
+    if (state == BLE_DEV_OFF) {
+        if (!scanning) {
+            plat_ble_scan(1);
+            scanning = 1;
+        }
+    }
+    if (state == BLE_DEV_SCANNING && plat_ble_found(0, 0, 0)) {
+        if (plat_ble_connect(0) == 0) {
+            connecting = 1;
+            scanning = 0;
+        }
     }
 }
 
