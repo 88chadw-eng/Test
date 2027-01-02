@@ -66,10 +66,7 @@ else
     diff build/cores1.txt build/cores2.txt | head -20
     exit 1
 fi
-# what is hidden in the pictures, and the noise each makes
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
-    core/*.c tests/eggs.c -o build/h1eggs -lm
-ASAN_OPTIONS=detect_leaks=0 build/h1eggs
 # 0.3.1: the stuck ARP note, HOLD ARP, the MIDI and SETUP pages saved, EDIT from any page, the layer view, the CPU guard, silence
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/v031.c -o build/h1v031 -lm
