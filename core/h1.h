@@ -20,7 +20,8 @@ enum { H1_ENC_SELECT, H1_ENC_ALGO, H1_ENC_PRESET, H1_ENC_K1, H1_ENC_K2, H1_ENC_K
 void h1_init(uint32_t sample_rate);
 
 /* main loop side */
-void h1_key(int key, int down);                  /* key 0 = F3 */
+void h1_key(int key, int down);
+void h1_oddball_tap(void);                /* Oddball tap: a short, scale-constrained random note */                  /* key 0 = F3 */
 void h1_button(int btn, int down);
 void h1_encoder(int enc, int detents);           /* + = clockwise */
 void h1_midi(uint8_t status, uint8_t d1, uint8_t d2);   /* MIDI in: notes with their velocity, CC 20-23 the
