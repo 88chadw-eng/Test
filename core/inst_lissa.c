@@ -111,5 +111,5 @@ const InstDef inst_lissa = {
     {"RATIO","CROSS","FOLD","LPG"},
     {"LISSA"},
     {{35, 28, 8, 58}, 0, {0, 38, 58, 35}, {0, 55, 0, 0}, {0, 4, 0, 42}, {0, 3, 1, 60}, {0, 0, 0}},
-    0.30f, lissa_block, lissa_note, lissa_render, 0, lissa_draw,
+    0.30f, lissa_block, lissa_note, lissa_render, 0, 0,
 };
