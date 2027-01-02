@@ -12,13 +12,16 @@ void app_splash(void);                   /* instrument comes up */
 #define APP_CANVAS_PX (240u * 48u)
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms */
 #define APP_USB_HOST_NAME                /* the USB host reads a keyboard's name, to show when it connects */
-#define APP_BTDEV                        /* Bluetooth MIDI device selection (lib/btdev) */
+#define APP_LOOP
+void app_loop(void);
 
-/* Store object numbers remain stable across updates. Bluetooth gets two sectors at the bottom of the app data
- * area, below the loop ring (0xC8000..0xDBFFF); it does not displace the legacy loop object at 0xDE000 or the
- * panel calibration at 0xDC000. Each object is an A/B pair of 4 KiB sectors. */
+/* the store: saved state, panel calibration, loop recorder and the platform's BLE identity/bond record.
+ * Each object is an A/B pair of 4 KiB sectors, written by platform storage (CRC, a torn write leaves the
+ * previous copy in charge). The loop ring occupies 0xC8000..0xDBFFF; BLE uses the free pair at
+ * 0xC6000..0xC7FFF immediately below it. The loop object's pair is 0xDE000..0xDFFFF, panel calibration
+ * is 0xDC000..0xDDFFF, and update staging begins at 0xE0000. Keep these object numbers and regions stable. */
 enum { OBJ_STATE, OBJ_PANEL, OBJ_LOOP, OBJ_BLE, OBJ_NOBJ };
-#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u, 0x97000u}
+#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u, 0xC6000u}
 
 #ifdef PLAT_HOST                         /* the host simulator's script: "badstart" (app.c) */
 #define APP_HOST_CMD
